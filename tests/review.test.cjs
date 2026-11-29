@@ -95,3 +95,32 @@ test('each deployment renders a new service worker cache version',()=>{
  assert.match(worker,/TALLER_BUILD_VERSION = 'main-[0-9a-f]{40}'/);
  assert(workflow.includes("TALLER_BUILD_VERSION = '${BUILD_VERSION}';"));
 });
+
+
+test('library refuses accounts without active reader permission before starting folder reads',async()=>{
+ const start=html.indexOf('async function libraryReadAccessMessage(user){');
+ const end=html.indexOf('\nasync function browseDriveFolder()',start);
+ assert(start>=0&&end>start,'permission check helper should exist before folder loading');
+ const source=html.slice(start,end);
+ async function message(snapshot,error){
+   const ctx={
+     activeUser:{uid:'visitor'},auth:{currentUser:{uid:'visitor'}},db:{},
+     doc:(...args)=>args,getDoc:async()=>{if(error)throw error;return snapshot}
+   };
+   vm.createContext(ctx);vm.runInContext(source,ctx);
+   return ctx.libraryReadAccessMessage({uid:'visitor'});
+ }
+ assert.match(await message({exists:()=>false}),/^No autorizado:/);
+ assert.match(await message({exists:()=>true,data:()=>({role:'user'})}),/^No autorizado:/);
+ assert.match(await message({exists:()=>true,data:()=>({role:'reader',status:'blocked'})}),/^No autorizado:/);
+ assert.equal(await message({exists:()=>true,data:()=>({role:'reader',status:'active'})}),'');
+ assert.equal(await message({exists:()=>true,data:()=>({role:'editor'})}),'');
+ assert.equal(await message({exists:()=>true,data:()=>({role:'admin'})}),'');
+ assert.match(await message(null,{code:'permission-denied'}),/No se pudo comprobar tu autorización/);
+ const browseStart=html.indexOf('async function browseDriveFolder(){');
+ const browseEnd=html.indexOf('\nfunction ',browseStart);
+ const browse=html.slice(browseStart,browseEnd<0?undefined:browseEnd);
+ assert(browse.indexOf('await libraryReadAccessMessage(user)')>=0);
+ assert(browse.indexOf('await libraryReadAccessMessage(user)')<browse.indexOf('driveListing='));
+ assert(browse.indexOf('await libraryReadAccessMessage(user)')<browse.indexOf('requestDriveFolderPage'));
+});

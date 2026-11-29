@@ -962,13 +962,44 @@ async function requestDriveFolderPage(id,pageToken,onConnected){
     ]);
   }finally{clearTimeout(timer)}
 }
+async function libraryReadAccessMessage(user){
+  if(!user?.uid)return 'Iniciá sesión en Taller antes de abrir la biblioteca.';
+  try{
+    const role=await getDoc(doc(db,'roles',user.uid));
+    if(auth.currentUser?.uid!==user.uid||activeUser?.uid!==user.uid)return 'La sesión de Taller cambió. Volvé a ingresar.';
+    if(!role.exists())return 'No autorizado: el administrador todavía no habilitó esta cuenta como lector de manuales.';
+    const data=role.data()||{};
+    if(data.status==='blocked')return 'No autorizado: esta cuenta está bloqueada. Consultá al administrador.';
+    if(data.status==='deleted')return 'No autorizado: esta cuenta ya no tiene acceso a Taller. Consultá al administrador.';
+    if((data.status||'active')!=='active')return 'No autorizado: esta cuenta no está activa. Consultá al administrador.';
+    if(!['admin','reader','editor'].includes(data.role))return 'No autorizado: el administrador todavía no habilitó esta cuenta como lector de manuales.';
+    return '';
+  }catch(error){
+    const code=String(error?.code||'');
+    return 'No se pudo comprobar tu autorización. No se inició la lectura de la biblioteca. Volvé a intentar.'+(code?' ('+code+')':'');
+  }
+}
 async function browseDriveFolder(){
   if(!activeUser||currentMachineIndex===null)return home();
   clearPdfPreview();
-  if(!useServerLibrary()&&(!driveAccessToken||Date.now()>driveTokenExpiry))return connectDriveScreen();
   const current=driveTrail[driveTrail.length-1];
   if(!current)return home();
-  const id=current.id,version=++driveListVersion;
+  const id=current.id,user=activeUser,userId=activeUser.uid,machineIndex=currentMachineIndex;
+  if(!/^[A-Za-z0-9_-]+$/.test(id))return;
+  const accessMessage=await libraryReadAccessMessage(user);
+  if(auth.currentUser?.uid!==userId||activeUser?.uid!==userId||
+     currentMachineIndex!==machineIndex||driveTrail[driveTrail.length-1]?.id!==id)return;
+  if(accessMessage){
+    driveListing=null;
+    view.innerHTML=folderHeader()+'<h2>📁 '+esc(current.name)+'</h2>'+
+      '<p id="driveStatus" role="status" aria-live="polite">'+esc(accessMessage)+'</p>'+
+      '<button id="retryLibraryAuthorization" type="button" class="settings">Volver a comprobar autorización</button>';
+    bindTrailButtons();
+    document.getElementById('retryLibraryAuthorization').onclick=()=>browseDriveFolder();
+    return;
+  }
+  if(!useServerLibrary()&&(!driveAccessToken||Date.now()>driveTokenExpiry))return connectDriveScreen();
+  const version=++driveListVersion;
   let visitLogged=false;
   if(!/^[A-Za-z0-9_-]+$/.test(id))return;
   driveListing={folderId:id,files:[],query:'',page:0,loading:true};
