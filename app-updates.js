@@ -1,14 +1,21 @@
 import './library-actions.js';
+
 const BUILD_VERSION = document.documentElement.dataset.appVersion || 'source';
-// Las builds antiguas no tenían versión visible: se reconocen como la 12.
 const DISPLAY_VERSION = document.documentElement.dataset.appDisplayVersion || '12';
-const CHANNEL_URL = new URL('./updates/stable.json', document.baseURI);
+const PIN_KEY = 'taller20_installed_release';
+const APP_ROOT_URL = new URL('../../', import.meta.url);
+const CHANNEL_URL = new URL('updates/stable.json', APP_ROOT_URL);
 const notice = document.getElementById('appUpdateNotice');
 const message = document.getElementById('appUpdateMessage');
 const applyButton = document.getElementById('applyAppUpdate');
 let registration = null;
-let applying = false;
+let availableDisplayVersion = '';
 let lastCheck = 0;
+let checking = false;
+
+if (!/^\\d+$/.test(localStorage.getItem(PIN_KEY) || '')) {
+  localStorage.setItem(PIN_KEY, DISPLAY_VERSION);
+}
 
 const versionBadge = (() => {
   const header = document.querySelector('header .header-brand');
@@ -23,6 +30,7 @@ const versionBadge = (() => {
   header.appendChild(badge);
   return badge;
 })();
+
 const updateStatus = (() => {
   const header = document.querySelector('header .header-brand');
   if (!header) return null;
@@ -43,46 +51,26 @@ const updateStatus = (() => {
   header.appendChild(controls);
   return {status, button};
 })();
-let checking = false;
 
-function showUpdate(version, displayVersion) {
-  const label = displayVersion || version;
+function showUpdate(displayVersion) {
+  availableDisplayVersion = String(displayVersion);
   if (versionBadge) versionBadge.textContent = 'Versión actual: ' + DISPLAY_VERSION;
-  if (message) message.textContent = 'Versión ' + label + ' disponible. Tocá «Actualizar ahora» cuando quieras instalarla.';
+  if (message) message.textContent = 'Versión ' + availableDisplayVersion + ' disponible. Tocá «Actualizar ahora» cuando quieras instalarla.';
   if (notice) notice.hidden = false;
-  if (updateStatus?.status) updateStatus.status.textContent = 'Actualización disponible: versión ' + label;
+  if (updateStatus?.status) updateStatus.status.textContent = 'Actualización disponible: versión ' + availableDisplayVersion;
 }
 
-async function installOrApplyUpdate() {
-  if (applying) return;
-  applying = true;
+function applySelectedUpdate() {
+  if (!availableDisplayVersion || !/^\\d+$/.test(availableDisplayVersion)) return;
+  localStorage.setItem(PIN_KEY, availableDisplayVersion);
   if (applyButton) {
     applyButton.disabled = true;
-    applyButton.textContent = 'Actualizando…';
+    applyButton.textContent = 'Abriendo versión ' + availableDisplayVersion + '…';
   }
-  try {
-    if (!registration && 'serviceWorker' in navigator) {
-      registration = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-    }
-    if (registration?.waiting) {
-      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {once: true});
-      setTimeout(() => location.reload(), 8000);
-      registration.waiting.postMessage({type: 'SKIP_WAITING'});
-      return;
-    }
-    await registration?.update().catch(() => {});
-    if (registration?.waiting) {
-      navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), {once: true});
-      setTimeout(() => location.reload(), 8000);
-      registration.waiting.postMessage({type: 'SKIP_WAITING'});
-      return;
-    }
-    location.reload();
-  } catch (error) {
-    if (updateStatus?.status) updateStatus.status.textContent = 'No se pudo aplicar la actualización: ' + (error?.message || 'error de conexión') + '. Tocá Comprobar actualización para reintentar.';
-    applying = false;
-    if (applyButton) { applyButton.disabled = false; applyButton.textContent = 'Actualizar ahora'; }
-  }
+  if (updateStatus?.status) updateStatus.status.textContent = 'Actualizando a la versión ' + availableDisplayVersion + '…';
+  const launcher = new URL('./', APP_ROOT_URL);
+  launcher.hash = location.hash;
+  location.assign(launcher.href);
 }
 
 async function checkForUpdate(force = false) {
@@ -106,23 +94,17 @@ async function checkForUpdate(force = false) {
       return;
     }
     const channel = await response.json();
-    if (channel.channel !== 'stable' || !channel.version) {
+    const current = Number(DISPLAY_VERSION);
+    const available = Number(channel.displayVersion);
+    if (channel.channel !== 'stable' || !Number.isInteger(available) || available < 1) {
       if (updateStatus?.status) updateStatus.status.textContent = 'El canal estable no devolvió una versión válida. Tocá Comprobar actualización para reintentar.';
       return;
     }
-    if (channel.version === BUILD_VERSION) {
+    if (available <= current) {
       if (updateStatus?.status) updateStatus.status.textContent = 'Versión ' + DISPLAY_VERSION + ' · Aplicación actualizada ✓';
       return;
     }
-    showUpdate(channel.version, channel.displayVersion);
-    if ('serviceWorker' in navigator && window.isSecureContext) {
-      try {
-        registration ||= await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-        await registration.update();
-      } catch (_) {
-        if (updateStatus?.status) updateStatus.status.textContent = 'Hay una actualización disponible. No pude comprobar el service worker; tocá Actualizar ahora.';
-      }
-    }
+    showUpdate(String(channel.displayVersion));
   } catch (error) {
     if (updateStatus?.status) updateStatus.status.textContent = error?.name === 'AbortError' ? 'El canal estable no respondió en 8 segundos. Revisá la conexión y tocá Comprobar actualización para reintentar.' : 'No pude consultar el canal estable. Revisá la conexión y tocá Comprobar actualización para reintentar.';
     console.info('No se pudo consultar el canal de actualizaciones de Taller.', error);
@@ -132,19 +114,18 @@ async function checkForUpdate(force = false) {
   }
 }
 
-applyButton?.addEventListener('click', installOrApplyUpdate);
+applyButton?.addEventListener('click', applySelectedUpdate);
 updateStatus?.button.addEventListener('click', () => checkForUpdate(true));
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('./firebase-messaging-sw.js')
+  navigator.serviceWorker.register(new URL('firebase-messaging-sw.js', import.meta.url))
     .then(value => { registration = value; return checkForUpdate(true); })
     .catch(error => {
-      console.info('La actualización automática no está disponible en este navegador.', error);
+      console.info('La caché sin conexión no está disponible en este navegador.', error);
       checkForUpdate(true);
     });
 } else {
   checkForUpdate(true);
 }
-
 window.addEventListener('focus', () => checkForUpdate());
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) checkForUpdate();
