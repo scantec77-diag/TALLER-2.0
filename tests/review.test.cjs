@@ -92,6 +92,6 @@ test('update checker shows its status and lets the user retry manually',()=>{
 test('each deployment renders a new service worker cache version',()=>{
  const worker=fs.readFileSync('firebase-messaging-sw.js','utf8');
  const workflow=fs.readFileSync('.github/workflows/publicar-taller.yml','utf8');
- assert.match(worker,/TALLER_BUILD_VERSION = '__TALLER_BUILD_VERSION__'/);
- assert(workflow.includes('sed "s/__TALLER_BUILD_VERSION__/${BUILD_VERSION}/g" firebase-messaging-sw.js > _site/firebase-messaging-sw.js'));
+ assert.match(worker,/TALLER_BUILD_VERSION = 'main-[0-9a-f]{40}'/);
+ assert.match(workflow,/s\/const TALLER_BUILD_VERSION = '\[\^'\]\*';\/const TALLER_BUILD_VERSION = '\$\{BUILD_VERSION\}';\/\/);
 });

@@ -40,7 +40,7 @@ jobs:
           mkdir -p _site/assets _site/updates
           BUILD_VERSION="main-${GITHUB_SHA}"
           sed -E "s/data-app-version=\"[^\"]*\"/data-app-version=\"${BUILD_VERSION}\"/" index.html > _site/index.html
-          sed "s/__TALLER_BUILD_VERSION__/${BUILD_VERSION}/g" firebase-messaging-sw.js > _site/firebase-messaging-sw.js
+          sed -E "s/const TALLER_BUILD_VERSION = '[^']*';/const TALLER_BUILD_VERSION = '${BUILD_VERSION}';/" firebase-messaging-sw.js > _site/firebase-messaging-sw.js
           cp firebase-config.js push-config.js push-notifications.js app-updates.js manual-content-search.js manual-ocr.js library-server.js progressive-pdf.js taller-ia.js taller-ia.css _site/
           cat > _site/updates/stable.json <<EOF
           {"channel":"stable","version":"${BUILD_VERSION}","commit":"${GITHUB_SHA}","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","url":"https://scantec77-diag.github.io/TALLER-2.0/"}
