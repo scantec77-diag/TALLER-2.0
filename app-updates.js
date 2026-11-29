@@ -5,15 +5,18 @@ const DISPLAY_VERSION = document.documentElement.dataset.appDisplayVersion || '1
 const PIN_KEY = 'taller20_installed_release';
 const APP_ROOT_URL = new URL('../../', import.meta.url);
 const CHANNEL_URL = new URL('updates/stable.json', APP_ROOT_URL);
+const isVersion = value => {
+  const text = String(value ?? '');
+  return text.length > 0 && [...text].every(character => character >= '0' && character <= '9');
+};
 const notice = document.getElementById('appUpdateNotice');
 const message = document.getElementById('appUpdateMessage');
 const applyButton = document.getElementById('applyAppUpdate');
-let registration = null;
 let availableDisplayVersion = '';
 let lastCheck = 0;
 let checking = false;
 
-if (!/^\\d+$/.test(localStorage.getItem(PIN_KEY) || '')) {
+if (!isVersion(localStorage.getItem(PIN_KEY))) {
   localStorage.setItem(PIN_KEY, DISPLAY_VERSION);
 }
 
@@ -61,7 +64,7 @@ function showUpdate(displayVersion) {
 }
 
 function applySelectedUpdate() {
-  if (!availableDisplayVersion || !/^\\d+$/.test(availableDisplayVersion)) return;
+  if (!isVersion(availableDisplayVersion)) return;
   localStorage.setItem(PIN_KEY, availableDisplayVersion);
   if (applyButton) {
     applyButton.disabled = true;
@@ -96,7 +99,7 @@ async function checkForUpdate(force = false) {
     const channel = await response.json();
     const current = Number(DISPLAY_VERSION);
     const available = Number(channel.displayVersion);
-    if (channel.channel !== 'stable' || !Number.isInteger(available) || available < 1) {
+    if (channel.channel !== 'stable' || !isVersion(channel.displayVersion) || !Number.isInteger(available) || available < 1) {
       if (updateStatus?.status) updateStatus.status.textContent = 'El canal estable no devolvió una versión válida. Tocá Comprobar actualización para reintentar.';
       return;
     }
@@ -118,7 +121,7 @@ applyButton?.addEventListener('click', applySelectedUpdate);
 updateStatus?.button.addEventListener('click', () => checkForUpdate(true));
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register(new URL('firebase-messaging-sw.js', import.meta.url))
-    .then(value => { registration = value; return checkForUpdate(true); })
+    .then(() => checkForUpdate(true))
     .catch(error => {
       console.info('La caché sin conexión no está disponible en este navegador.', error);
       checkForUpdate(true);
