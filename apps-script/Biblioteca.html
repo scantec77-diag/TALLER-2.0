@@ -8,7 +8,12 @@ h2{margin:5px 0 12px;font-size:1.15rem}p{line-height:1.4;color:#c8d6e6}
 button{font:inherit;color:#fff;background:#294563;border:1px solid #507091;border-radius:8px;padding:9px 10px;cursor:pointer}
 button:disabled{opacity:.45}input{font:inherit;width:100%;background:#122237;color:#fff;
  border:1px solid #56738e;border-radius:9px;padding:12px;margin:6px 0 12px}
-.file{display:block;width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0;font-size:.91rem}
+.file-row{display:flex;gap:7px;align-items:stretch;margin:5px 0}
+.file{display:block;flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;margin:0;font-size:.91rem}
+.move-file{flex:0 0 auto;margin:0;padding:8px 10px}
+.move-dialog{width:min(440px,calc(100vw - 28px));max-height:85vh;overflow:auto;background:#142337;color:#edf3fa;border:1px solid #6b8eae;border-radius:14px;padding:16px}
+.move-dialog select{width:100%;padding:11px;background:#122237;color:white;border:1px solid #56738e;border-radius:8px}
+.move-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 #path{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
 #status{min-height:22px}#pdfCanvas{display:block;max-width:100%;margin:15px auto;background:#fff}
 .toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
@@ -58,10 +63,17 @@ function paintFiles(){
   for(const file of list.slice(page*LIMIT,(page+1)*LIMIT)){
     const folder=file.mimeType==='application/vnd.google-apps.folder';
     const pdf=file.mimeType==='application/pdf'||/\.pdf$/i.test(file.name);
+    const row=document.createElement('div');row.className='file-row';
     const b=document.createElement('button');b.className='file';
     b.textContent=(folder?'📁 ':pdf?'📕 ':'📄 ')+file.name;
     b.onclick=()=>{if(folder){trail.push({id:file.id,name:file.name});browse()}else openFile(file)};
-    wrap.appendChild(b);
+    row.appendChild(b);
+    if(!folder){
+      const move=document.createElement('button');move.type='button';move.className='move-file';
+      move.textContent='Mover';move.setAttribute('aria-label','Mover '+file.name);
+      move.onclick=()=>moveFile(file);row.appendChild(move);
+    }
+    wrap.appendChild(row);
   }
   if(!total)wrap.textContent=busy?'Buscando archivos…':term?'No se encontraron coincidencias.':'No hay archivos en esta carpeta.';
   $('count').textContent=files.length+' archivos y carpetas'+(term?' · '+total+' resultados':'')+(busy?' · cargando el resto…':'');
@@ -74,6 +86,43 @@ function paintFiles(){
     right.onclick=()=>{page++;paintFiles();window.scrollTo({top:0})};
     nav.append(left,label,right);
   }
+}
+async function moveFile(file){
+  const dlg=document.createElement('dialog');dlg.className='move-dialog';
+  const title=document.createElement('h2');title.textContent='Mover archivo';
+  const prompt=document.createElement('p');prompt.textContent='Elegí una carpeta de destino para «'+file.name+'».';
+  const label=document.createElement('label');label.textContent='Carpeta de destino';
+  const select=document.createElement('select');select.setAttribute('aria-label','Carpeta de destino');
+  const statusLine=document.createElement('p');statusLine.setAttribute('role','status');statusLine.textContent='Cargando carpetas…';
+  const actions=document.createElement('div');actions.className='move-actions';
+  const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
+  const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Mover';confirm.disabled=true;
+  label.appendChild(select);actions.append(cancel,confirm);dlg.append(title,prompt,label,statusLine,actions);
+  document.body.appendChild(dlg);
+  cancel.onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
+  const version=operation;
+  try{
+    const result=await gs('listarCarpetasDestino',librarySession);
+    if(version!==operation||!dlg.isConnected)return;
+    const current=trail[trail.length-1]?.id;
+    const destinations=(result.folders||[]).filter(folder=>folder.id!==current);
+    select.replaceChildren();
+    if(!destinations.length){statusLine.textContent='No hay carpetas destino disponibles.';return}
+    for(const folder of destinations){
+      const option=document.createElement('option');option.value=folder.id;option.textContent=folder.path;select.appendChild(option);
+    }
+    statusLine.textContent=destinations.length+' carpetas disponibles.'+(result.limited?' Se muestran las primeras 5.000.':'');
+    confirm.disabled=false;
+  }catch(error){statusLine.textContent='No se pudieron cargar las carpetas: '+errorString(error);return}
+  confirm.onclick=async()=>{
+    const destination=select.value;if(!destination)return;
+    confirm.disabled=true;cancel.disabled=true;statusLine.textContent='Moviendo archivo…';
+    try{
+      const result=await gs('moverArchivo',librarySession,file.id,destination);
+      statusLine.textContent=result.moved===false?'El archivo ya estaba en esa carpeta.':'Archivo movido a «'+(select.selectedOptions[0]?.textContent||'la carpeta elegida')+'».';
+      setTimeout(()=>{if(dlg.open)dlg.close();browse()},650);
+    }catch(error){statusLine.textContent='No se pudo mover: '+errorString(error);confirm.disabled=false;cancel.disabled=false}
+  };
 }
 async function browse(){
   const version=++operation,folder=trail[trail.length-1];files=[];busy=true;page=0;search='';
