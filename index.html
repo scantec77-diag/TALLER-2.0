@@ -1344,6 +1344,14 @@ function persist(){try{localStorage.setItem(KEY,JSON.stringify(config))}catch(e)
 function addMachine(){if(!isAdmin)return;const name=document.getElementById('machineName').value.trim(),folder=folderId(document.getElementById('machineFolder').value);if(!name||!folder){alert('Completá nombre y carpeta.');return}config.root=folderId(document.getElementById('root').value);if(!/^[A-Za-z0-9_-]{8,160}$/.test(folder)){alert("Ingresá un enlace o ID válido de carpeta de Drive.");return}config.removed=config.removed.filter(id=>id!==folder);if(!config.machines.some(m=>m.folder===folder))config.machines.push({name,folder});persist();settings()}
 function removeMachine(i){if(!isAdmin||!config.machines[i])return;config.removed.push(config.machines[i].folder);config.machines.splice(i,1);persist();settings()}
 Object.assign(window,{home,notes,commonSpace,tallerIA,manualContentSearch,pushSettings,openMachine,settings,addMachine,removeMachine,saveRoot,manageConnection,accessDashboard,reconnectManuals,manageFolders});
+// Expose only the live library state needed by the shared action module.
+window.__tallerLibraryBindings={
+ get activeUser(){return activeUser},get isAdmin(){return isAdmin},get view(){return view},
+ get libraryServer(){return libraryServer},get driveTrail(){return driveTrail},get config(){return config},get driveListing(){return driveListing},
+ getHome:()=>home,setHome:value=>{home=value},setManageFolders:value=>{manageFolders=value},
+ browseDriveFolder:()=>browseDriveFolder(),getPaintDriveFiles:()=>paintDriveFiles(),setPaintDriveFiles:value=>{paintDriveFiles=value}
+};
+
 </script><script type="module" src="./app-updates.js"></script></body></html>
 
 
