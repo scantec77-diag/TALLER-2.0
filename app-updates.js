@@ -1,3 +1,4 @@
+import './library-actions.js';
 const BUILD_VERSION = document.documentElement.dataset.appVersion || 'source';
 const CHANNEL_URL = new URL('./updates/stable.json', document.baseURI);
 const notice = document.getElementById('appUpdateNotice');
