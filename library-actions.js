@@ -14,19 +14,20 @@ libraryActionsStyle.textContent=`
 `;
 document.head.append(libraryActionsStyle);
 
-function libraryHasUser(){return typeof activeUser!=='undefined'&&!!activeUser}
-function libraryIsAdmin(){return typeof isAdmin!=='undefined'&&!!isAdmin}
+function app(){return window.__tallerLibraryBindings||null}
+function libraryHasUser(){return !!app()?.activeUser}
+function libraryIsAdmin(){return !!app()?.isAdmin}
 function libraryDate(value){if(!value)return 'Fecha no registrada';const d=new Date(value);return Number.isNaN(d.getTime())?'Fecha no registrada':d.toLocaleString('es-AR')}
 
 function openSharedTrash(){
- if(!libraryHasUser()||typeof libraryServer==='undefined')return;
- view.innerHTML='<button class="back" id="libraryTrashBack" type="button">← Volver</button><h2>🗑 Papelera compartida</h2><p>Los elementos eliminados desde Taller se conservan en la papelera de Google Drive.</p><p id="libraryTrashStatus" role="status">Cargando papelera…</p><div id="libraryTrashList"></div>';
- document.getElementById('libraryTrashBack').onclick=()=>home();
+ if(!libraryHasUser()||!app()?.libraryServer)return;
+ app().view.innerHTML='<button class="back" id="libraryTrashBack" type="button">← Volver</button><h2>🗑 Papelera compartida</h2><p>Los elementos eliminados desde Taller se conservan en la papelera de Google Drive.</p><p id="libraryTrashStatus" role="status">Cargando papelera…</p><div id="libraryTrashList"></div>';
+ document.getElementById('libraryTrashBack').onclick=()=>app().getHome()();
  const status=document.getElementById('libraryTrashStatus'),list=document.getElementById('libraryTrashList');
  (async()=>{
    try{
     let pageToken='',items=[];
-    do{const result=await libraryServer.request('listarPapelera',[pageToken]);items.push(...(result.files||[]));pageToken=result.nextPageToken||''}
+    do{const result=await app().libraryServer.request('listarPapelera',[pageToken]);items.push(...(result.files||[]));pageToken=result.nextPageToken||''}
     while(pageToken&&items.length<10000);
     list.replaceChildren();
     if(!items.length){status.textContent='La papelera de la biblioteca está vacía.';return}
@@ -39,11 +40,11 @@ function openSharedTrash(){
       row.append(detail);
       const actions=document.createElement('div');actions.className='library-actions';
       const restore=document.createElement('button');restore.type='button';restore.className='settings';restore.textContent='Restaurar';
-      restore.onclick=async()=>{restore.disabled=true;status.textContent='Restaurando «'+item.name+'»…';try{await libraryServer.request('restaurarElemento',[item.id]);row.remove();status.textContent='Elemento restaurado.'}catch(e){restore.disabled=false;status.textContent='No se pudo restaurar: '+(e.message||e)}};
+      restore.onclick=async()=>{restore.disabled=true;status.textContent='Restaurando «'+item.name+'»…';try{await app().libraryServer.request('restaurarElemento',[item.id]);row.remove();status.textContent='Elemento restaurado.'}catch(e){restore.disabled=false;status.textContent='No se pudo restaurar: '+(e.message||e)}};
       actions.append(restore);
       if(libraryIsAdmin()){
        const purge=document.createElement('button');purge.type='button';purge.className='settings';purge.textContent='Eliminar definitivamente';
-       purge.onclick=async()=>{if(!window.confirm('¿Eliminar definitivamente «'+item.name+'»? Esta acción no se puede deshacer.'))return;purge.disabled=true;status.textContent='Eliminando definitivamente…';try{await libraryServer.request('eliminarDefinitivamente',[item.id]);row.remove();status.textContent='Elemento eliminado definitivamente.'}catch(e){purge.disabled=false;status.textContent='No se pudo eliminar: '+(e.message||e)}};
+       purge.onclick=async()=>{if(!window.confirm('¿Eliminar definitivamente «'+item.name+'»? Esta acción no se puede deshacer.'))return;purge.disabled=true;status.textContent='Eliminando definitivamente…';try{await app().libraryServer.request('eliminarDefinitivamente',[item.id]);row.remove();status.textContent='Elemento eliminado definitivamente.'}catch(e){purge.disabled=false;status.textContent='No se pudo eliminar: '+(e.message||e)}};
        actions.append(purge);
       }
       row.append(actions);list.append(row);
@@ -63,22 +64,22 @@ function openMoveDialog(file){
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
  dialog.showModal();
  (async()=>{try{
-   const data=await libraryServer.request('listarCarpetasDestino',[]);
-   const folders=(data.folders||[]).filter(folder=>folder.id!==driveTrail[driveTrail.length-1]?.id);
+   const data=await app().libraryServer.request('listarCarpetasDestino',[]);
+   const folders=(data.folders||[]).filter(folder=>folder.id!==app().driveTrail[app().driveTrail.length-1]?.id);
    select.replaceChildren();
    for(const folder of folders){const option=document.createElement('option');option.value=folder.id;option.textContent=folder.path;select.append(option)}
    if(!folders.length){select.innerHTML='<option value="">No hay carpetas destino disponibles</option>';status.textContent='No se encontraron carpetas.';return}
    move.disabled=false;
  }catch(e){select.innerHTML='<option value="">No se pudieron cargar las carpetas</option>';status.textContent='Error: '+(e.message||e)} })();
- move.onclick=async()=>{const destination=select.value;if(!destination)return;move.disabled=true;status.textContent='Moviendo archivo…';try{await libraryServer.request('moverArchivo',[file.id,destination]);status.textContent='Archivo movido.';setTimeout(()=>{if(dialog.open)dialog.close();browseDriveFolder()},450)}catch(e){status.textContent='No se pudo mover: '+(e.message||e);move.disabled=false}};
+ move.onclick=async()=>{const destination=select.value;if(!destination)return;move.disabled=true;status.textContent='Moviendo archivo…';try{await app().libraryServer.request('moverArchivo',[file.id,destination]);status.textContent='Archivo movido.';setTimeout(()=>{if(dialog.open)dialog.close();app().browseDriveFolder()},450)}catch(e){status.textContent='No se pudo mover: '+(e.message||e);move.disabled=false}};
 }
 
 function decorateDriveFiles(){
- if(!libraryHasUser()||typeof driveListing==='undefined'||!driveListing)return;
+ if(!libraryHasUser()||typeof app().driveListing==='undefined'||!app().driveListing)return;
  const list=document.getElementById('driveItems');if(!list)return;
  const term=String(document.getElementById('driveSearch')?.value||'').trim().toLocaleLowerCase('es');
- const found=term?driveListing.files.filter(f=>f.name.toLocaleLowerCase('es').includes(term)):driveListing.files;
- const visible=found.slice(driveListing.page*80,driveListing.page*80+80);
+ const found=term?app().driveListing.files.filter(f=>f.name.toLocaleLowerCase('es').includes(term)):app().driveListing.files;
+ const visible=found.slice(app().driveListing.page*80,app().driveListing.page*80+80);
  const cards=[...list.querySelectorAll(':scope > button.card')];
  cards.forEach((card,index)=>{
   const file=visible[index];if(!file||card.parentElement?.classList.contains('library-row'))return;
@@ -88,24 +89,21 @@ function decorateDriveFiles(){
   const folder=file.mimeType==='application/vnd.google-apps.folder';
   const remove=document.createElement('button');remove.type='button';remove.className='settings';remove.textContent=folder?'Eliminar carpeta':'Enviar a papelera';
   remove.setAttribute('aria-label',remove.textContent+' '+file.name);
-  if(folder&&(!libraryIsAdmin()||driveTrail[driveTrail.length-1]?.id!==config.root))return;
-  remove.onclick=async()=>{if(!window.confirm(folder?'¿Mover la carpeta «'+file.name+'» y su contenido a la papelera de Drive?':'¿Enviar «'+file.name+'» a la papelera compartida?'))return;remove.disabled=true;try{await libraryServer.request(folder?'eliminarCarpeta':'eliminarArchivo',folder?[file.id]:[file.id]);browseDriveFolder()}catch(e){remove.disabled=false;alert('No se pudo enviar a la papelera: '+(e.message||e))}};
+  if(folder&&(!libraryIsAdmin()||app().driveTrail[app().driveTrail.length-1]?.id!==app().config.root))return;
+  remove.onclick=async()=>{if(!window.confirm(folder?'¿Mover la carpeta «'+file.name+'» y su contenido a la papelera de Drive?':'¿Enviar «'+file.name+'» a la papelera compartida?'))return;remove.disabled=true;try{await app().libraryServer.request(folder?'eliminarCarpeta':'eliminarArchivo',folder?[file.id]:[file.id]);app().browseDriveFolder()}catch(e){remove.disabled=false;alert('No se pudo enviar a la papelera: '+(e.message||e))}};
   card.replaceWith(row);row.append(card,move,remove);
  });
 }
-const originalPaintDriveFiles=paintDriveFiles;
-paintDriveFiles=function(){originalPaintDriveFiles();decorateDriveFiles()};
-
 function manageFoldersForAuthorizedUsers(){
- if(!libraryHasUser()||typeof libraryServer==='undefined')return home();
- view.innerHTML='<button type="button" class="back" id="libraryFoldersBack">← Volver</button><h2>📁 Gestión de carpetas</h2><p>Las cuentas activas pueden crear y renombrar carpetas. Solo el Administrador puede eliminar carpetas; al eliminarlas se envían a la papelera de Drive.</p><label>Nueva carpeta<input id="libraryNewFolderName" maxlength="120" placeholder="Nombre de la carpeta"></label><button type="button" class="settings" id="libraryCreateFolder">Crear carpeta</button><p id="libraryFolderStatus" role="status"></p><h3>Carpetas de la biblioteca</h3><div id="libraryFolderList"></div>';
- document.getElementById('libraryFoldersBack').onclick=()=>home();
+ if(!libraryHasUser()||!app()?.libraryServer)return app().getHome()();
+ app().view.innerHTML='<button type="button" class="back" id="libraryFoldersBack">← Volver</button><h2>📁 Gestión de carpetas</h2><p>Las cuentas activas pueden crear y renombrar carpetas. Solo el Administrador puede eliminar carpetas; al eliminarlas se envían a la papelera de Drive.</p><label>Nueva carpeta<input id="libraryNewFolderName" maxlength="120" placeholder="Nombre de la carpeta"></label><button type="button" class="settings" id="libraryCreateFolder">Crear carpeta</button><p id="libraryFolderStatus" role="status"></p><h3>Carpetas de la biblioteca</h3><div id="libraryFolderList"></div>';
+ document.getElementById('libraryFoldersBack').onclick=()=>app().getHome()();
  const status=document.getElementById('libraryFolderStatus'),list=document.getElementById('libraryFolderList');
  async function load(){
   list.textContent='Cargando carpetas…';
   try{
    let pageToken='',folders=[];
-   do{const page=await libraryServer.request('listarCarpetasAdministrables',[config.root,pageToken]);folders.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);
+   do{const page=await app().libraryServer.request('listarCarpetasAdministrables',[app().config.root,pageToken]);folders.push(...(page.files||[]));pageToken=page.nextPageToken||''}while(pageToken);
    list.replaceChildren();
    if(!folders.length){list.textContent='No hay carpetas principales.';return}
    for(const folder of folders){
@@ -114,26 +112,36 @@ function manageFoldersForAuthorizedUsers(){
     const input=document.createElement('input');input.value=folder.name;input.maxLength=120;input.setAttribute('aria-label','Nuevo nombre para '+folder.name);
     const actions=document.createElement('div');actions.className='library-actions';
     const rename=document.createElement('button');rename.type='button';rename.className='settings';rename.textContent='Renombrar';
-    rename.onclick=async()=>{rename.disabled=true;try{const result=await libraryServer.request('renombrarCarpeta',[folder.id,input.value.trim()]);status.textContent='Carpeta renombrada a «'+result.name+'».';await load()}catch(e){rename.disabled=false;status.textContent='No se pudo renombrar: '+(e.message||e)}};
+    rename.onclick=async()=>{rename.disabled=true;try{const result=await app().libraryServer.request('renombrarCarpeta',[folder.id,input.value.trim()]);status.textContent='Carpeta renombrada a «'+result.name+'».';await load()}catch(e){rename.disabled=false;status.textContent='No se pudo renombrar: '+(e.message||e)}};
     actions.append(rename);
     if(libraryIsAdmin()){
      const remove=document.createElement('button');remove.type='button';remove.className='settings';remove.textContent='Eliminar carpeta';
-     remove.onclick=async()=>{if(!window.confirm('¿Enviar la carpeta «'+folder.name+'» y su contenido a la papelera?'))return;remove.disabled=true;try{await libraryServer.request('eliminarCarpeta',[folder.id]);status.textContent='Carpeta enviada a la papelera.';await load()}catch(e){remove.disabled=false;status.textContent='No se pudo eliminar: '+(e.message||e)}};
+     remove.onclick=async()=>{if(!window.confirm('¿Enviar la carpeta «'+folder.name+'» y su contenido a la papelera?'))return;remove.disabled=true;try{await app().libraryServer.request('eliminarCarpeta',[folder.id]);status.textContent='Carpeta enviada a la papelera.';await load()}catch(e){remove.disabled=false;status.textContent='No se pudo eliminar: '+(e.message||e)}};
      actions.append(remove);
     }
     row.append(input,actions);list.append(row);
    }
   }catch(e){list.textContent='No se pudieron cargar las carpetas: '+(e.message||e)}
  }
- document.getElementById('libraryCreateFolder').onclick=async()=>{const name=document.getElementById('libraryNewFolderName');if(!name.value.trim()){status.textContent='Escribí un nombre.';return}const button=document.getElementById('libraryCreateFolder');button.disabled=true;try{const result=await libraryServer.request('crearCarpeta',[config.root,name.value.trim()]);name.value='';status.textContent='Carpeta creada: '+result.name;button.disabled=false;await load()}catch(e){button.disabled=false;status.textContent='No se pudo crear: '+(e.message||e)}};
+ document.getElementById('libraryCreateFolder').onclick=async()=>{const name=document.getElementById('libraryNewFolderName');if(!name.value.trim()){status.textContent='Escribí un nombre.';return}const button=document.getElementById('libraryCreateFolder');button.disabled=true;try{const result=await app().libraryServer.request('crearCarpeta',[app().config.root,name.value.trim()]);name.value='';status.textContent='Carpeta creada: '+result.name;button.disabled=false;await load()}catch(e){button.disabled=false;status.textContent='No se pudo crear: '+(e.message||e)}};
  load();
 }
+let libraryActionsInstalled=false;
 function installLibraryActions(){
- if(typeof activeUser==='undefined')return;
- const originalHome=home;
- home=function(...args){originalHome(...args);setTimeout(addHomeActions,0)};
- window.home=home;
- manageFolders=manageFoldersForAuthorizedUsers;window.manageFolders=manageFolders;
+ if(libraryActionsInstalled)return;
+ if(!app()){
+  if(document.readyState==='complete')setTimeout(installLibraryActions,0);
+  else window.addEventListener('load',installLibraryActions,{once:true});
+  return;
+ }
+ libraryActionsInstalled=true;
+ const originalPaintDriveFiles=app().getPaintDriveFiles();
+ app().setPaintDriveFiles(function(){originalPaintDriveFiles();decorateDriveFiles()});
+ const originalHome=app().getHome();
+ const wrappedHome=function(...args){originalHome(...args);setTimeout(addHomeActions,0)};
+ app().setHome(wrappedHome);
+ window.home=wrappedHome;
+ app().setManageFolders(manageFoldersForAuthorizedUsers);window.manageFolders=manageFoldersForAuthorizedUsers;
  const status=document.getElementById('folderSyncStatus');
  function addHomeActions(){
   if(!libraryHasUser())return;
