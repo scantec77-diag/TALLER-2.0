@@ -284,6 +284,121 @@ function moverArchivo(session,fileId,destinationFolderId){
   return {id:result.id,name:result.name,mimeType:result.mimeType,parents:result.parents||[],
     webViewLink:result.webViewLink||'',moved:true};
 }
+function trashedMeta_(id){
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(id))throw Error('Identificador inválido.');
+  const response=driveApi_('files/'+encodeURIComponent(id)+'?fields=id,name,mimeType,size,modifiedTime,parents,trashed,trashedTime,webViewLink&supportsAllDrives=true');
+  if(response.getResponseCode()!==200)throw Error('El elemento de la papelera ya no está disponible.');
+  return JSON.parse(response.getContentText());
+}
+function trashedInsideLibrary_(file,cache){
+  const parents=file.parents||[];
+  if(!parents.length)return {inside:false,path:''};
+  const path=[];
+  let id=parents[0],seen={};
+  for(let i=0;i<40&&id;i++){
+    if(id===LIBRARY_ROOT_)return {inside:true,path:path.reverse().join(' / ')};
+    if(seen[id])break;seen[id]=true;
+    let parent=cache[id];
+    if(parent===undefined){
+      const r=driveApi_('files/'+encodeURIComponent(id)+'?fields=id,name,mimeType,parents,trashed&supportsAllDrives=true');
+      if(r.getResponseCode()!==200){cache[id]=null;break}
+      try{parent=JSON.parse(r.getContentText());cache[id]=parent}catch(_){cache[id]=null;break}
+    }
+    if(!parent)break;
+    path.push(String(parent.name||'Carpeta'));
+    id=(parent.parents||[])[0]||'';
+  }
+  return {inside:false,path:''};
+}
+function trashEvent_(id){
+  try{return JSON.parse(PropertiesService.getScriptProperties().getProperty('library_trash_'+id)||'null')}catch(_){return null}
+}
+function recordTrashEvent_(file,uid,action){
+  try{
+    const props=PropertiesService.getScriptProperties();
+    const record={id:file.id,name:file.name,action:action,actorUid:uid,at:new Date().toISOString()};
+    props.setProperty('library_trash_'+file.id,JSON.stringify(record));
+  }catch(error){console.error('No se pudo guardar el registro de papelera para '+file.id+': '+error.message)}
+}
+function listarPapelera(session,pageToken){
+  validSession_(session);
+  const cache={},q='trashed = true';
+  const params={q:q,fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime,trashedTime,parents,webViewLink)',pageSize:1000,
+    supportsAllDrives:true,includeItemsFromAllDrives:true,orderBy:'modifiedTime desc'};
+  if(pageToken)params.pageToken=String(pageToken);
+  const query=Object.keys(params).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(params[k])).join('&');
+  const response=driveApi_('files?'+query);
+  if(response.getResponseCode()!==200)throwDriveError_(response,'leer la papelera');
+  const data=JSON.parse(response.getContentText()),files=[];
+  for(const file of data.files||[]){
+    const location=trashedInsideLibrary_(file,cache);
+    if(!location.inside)continue;
+    const event=trashEvent_(file.id);
+    files.push({id:file.id,name:file.name,mimeType:file.mimeType,size:Number(file.size)||0,
+      trashedTime:file.trashedTime||'',parentPath:location.path,webViewLink:file.webViewLink||'',
+      deletedBy:event?.actorUid||'',deletedAt:event?.at||file.trashedTime||file.modifiedTime||''});
+  }
+  return {files:files,nextPageToken:data.nextPageToken||''};
+}
+function eliminarArchivo(session,fileId){
+  const uid=validSession_(session);
+  const file=allowedFile_(String(fileId||''),false);
+  if(file.mimeType==='application/vnd.google-apps.folder')throw Error('Las carpetas solo las puede eliminar el administrador.');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,trashed,trashedTime'),{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:true})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'enviar el archivo a la papelera');
+  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,uid,'trashed');
+  return {id:result.id,name:result.name,trashed:result.trashed===true};
+}
+function restaurarElemento(session,fileId){
+  const uid=validSession_(session),file=trashedMeta_(String(fileId||'')),location=trashedInsideLibrary_(file,{});
+  if(!file.trashed||!location.inside)throw Error('El elemento no está en la papelera de la biblioteca.');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,trashed'),{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:false})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'restaurar el elemento');
+  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,uid,'restored');
+  return {id:result.id,name:result.name,trashed:false};
+}
+function eliminarDefinitivamente(session,fileId){
+  requireAdminSession_(session);
+  const file=trashedMeta_(String(fileId||'')),location=trashedInsideLibrary_(file,{});
+  if(!file.trashed||!location.inside)throw Error('El elemento no está en la papelera de la biblioteca.');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true',{
+    method:'delete'
+  });
+  if(response.getResponseCode()!==204&&response.getResponseCode()!==200)
+    throwDriveError_(response,'eliminar definitivamente el elemento');
+  try{PropertiesService.getScriptProperties().deleteProperty('library_trash_'+file.id)}catch(_){}
+  return {id:file.id,name:file.name,deleted:true};
+}
+function listarCarpetasDestino(session){
+  validSession_(session);allowedFile_(LIBRARY_ROOT_,true);
+  const results=[],queue=[{id:LIBRARY_ROOT_,path:''}],seen={};
+  while(queue.length&&results.length<5000){
+    const current=queue.shift();
+    if(seen[current.id])continue;seen[current.id]=true;
+    let pageToken='';
+    do{
+      const q="'"+current.id+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
+      const params={q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,orderBy:'name',
+        supportsAllDrives:true,includeItemsFromAllDrives:true};
+      if(pageToken)params.pageToken=pageToken;
+      const query=Object.keys(params).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(params[k])).join('&');
+      const response=driveApi_('files?'+query);
+      if(response.getResponseCode()!==200)throwDriveError_(response,'listar las carpetas destino');
+      const data=JSON.parse(response.getContentText());
+      for(const folder of data.files||[]){
+        const path=current.path?current.path+' / '+folder.name:folder.name;
+        results.push({id:folder.id,name:folder.name,path:path});
+        queue.push({id:folder.id,path:path});
+      }
+      pageToken=data.nextPageToken||'';
+    }while(pageToken);
+  }
+  return {folders:results,limited:queue.length>0};
+}
 function infoArchivo(session,fileId){
   validSession_(session);
   const file=allowedFile_(fileId,false);
