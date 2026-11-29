@@ -46,7 +46,9 @@ jobs:
           if ! [[ "$APP_DISPLAY_VERSION" =~ ^[0-9]+$ ]]; then echo "APP_VERSION debe ser un número entero."; exit 1; fi
 
           cp launcher.html _site/index.html
-          sed -E "s/const TALLER_BUILD_VERSION = '[^']*';/const TALLER_BUILD_VERSION = '${BUILD_VERSION}';/" firebase-messaging-sw.js > _site/firebase-messaging-sw.js
+          # El worker de la raíz se mantiene estable para no borrar la versión fijada
+          # de instalaciones antiguas al visitar el lanzador.
+          cp firebase-messaging-sw.js _site/firebase-messaging-sw.js
           cp -R assets/. _site/assets/
 
           RELEASE_VERSIONS="$(jq -r 'keys[]' RELEASE_HISTORY.json)"
@@ -106,7 +108,6 @@ jobs:
       - name: Sincronizar canal y versiones con la rama publicada
         shell: bash
         run: |
-          cp _site/firebase-messaging-sw.js firebase-messaging-sw.js
           mkdir -p updates
           cp _site/updates/stable.json updates/stable.json
           APP_DISPLAY_VERSION="$(tr -d '[:space:]' < APP_VERSION)"
@@ -116,7 +117,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add firebase-messaging-sw.js updates/stable.json RELEASE_HISTORY.json
+          git add updates/stable.json RELEASE_HISTORY.json
           if git diff --cached --quiet; then
             echo "La rama ya contiene el canal estable actual."
             exit 0
