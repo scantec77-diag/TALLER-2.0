@@ -964,7 +964,20 @@ async function browseDriveFolder(){
       const q="'"+id+"' in parents and trashed = false";
       const search=new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType,webViewLink,size)',pageSize:'1000',orderBy:'folder,name'});
       if(pageToken)search.set('pageToken',pageToken);
-      const response=await driveRequest('https://www.googleapis.com/drive/v3/files?'+search);
+      const requestUrl='https://www.googleapis.com/drive/v3/files?'+search;
+      const withDeadline=()=>Promise.race([
+        driveRequest(requestUrl),
+        new Promise((_,reject)=>setTimeout(()=>reject(Error('La conexión con la biblioteca no respondió en 20 segundos.')),20000))
+      ]);
+      let response;
+      try { response=await withDeadline(); }
+      catch(error){
+        if(!/no respondió|tardó demasiado|conectar la biblioteca/i.test(error.message))throw error;
+        const status=document.getElementById('driveStatus');
+        if(status)status.textContent='Reconectando la biblioteca para recuperar los archivos…';
+        libraryServer.close();
+        response=await withDeadline();
+      }
       const data=await response.json();
       if(version!==driveListVersion||driveTrail[driveTrail.length-1]?.id!==id||!document.getElementById('driveItems'))return;
       if(!visitLogged){visitLogged=true;recordLibraryVisit('folder',id,current.name,driveTrail.map(x=>x.name).join(' / '));}
