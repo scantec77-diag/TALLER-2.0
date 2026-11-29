@@ -60,7 +60,7 @@ function requireAdminSession_(session){
     '/databases/(default)/documents/roles/'+encodeURIComponent(identity.uid);
   const role=jsonRequest_(roleUrl,{headers:{Authorization:'Bearer '+identity.token}});
   if(role.fields?.role?.stringValue!=='admin'||(role.fields?.status?.stringValue||'active')!=='active')
-    throw Error('Solo el administrador puede crear carpetas.');
+    throw Error('Solo un administrador activo puede gestionar carpetas.');
   return identity;
 }
 function jsonRequest_(url,opt){
@@ -132,6 +132,83 @@ function allowedFile_(id,folderOnly){
   }
   throw Error('El archivo no pertenece a la biblioteca autorizada.');
 }
+function manageableRootFolder_(id){
+  const folder=meta_(String(id||''));
+  if(folder.id===LIBRARY_ROOT_)throw Error('La carpeta principal de la biblioteca no se puede modificar desde aquí.');
+  if(folder.mimeType!=='application/vnd.google-apps.folder')throw Error('El elemento seleccionado no es una carpeta.');
+  if(!(folder.parents||[]).includes(LIBRARY_ROOT_))
+    throw Error('Solo se pueden gestionar carpetas ubicadas directamente en la biblioteca principal.');
+  return folder;
+}
+function normalizedFolderName_(name){
+  const value=String(name||'').trim();
+  if(value.length<1||value.length>120||/[\\/\u0000-\u001f]/.test(value))
+    throw Error('Usá un nombre de 1 a 120 caracteres, sin barras ni controles.');
+  return value;
+}
+function rootFolderDuplicate_(name,exceptId){
+  const target=name.trim().toLocaleLowerCase('es');
+  let pageToken='',previousToken='';
+  do{
+    const q="'"+LIBRARY_ROOT_+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
+    const params={
+      q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,
+      supportsAllDrives:true,includeItemsFromAllDrives:true
+    };
+    if(pageToken)params.pageToken=pageToken;
+    const query=Object.keys(params).map(key=>encodeURIComponent(key)+'='+encodeURIComponent(params[key])).join('&');
+    const response=driveApi_('files?'+query);
+    if(response.getResponseCode()!==200)throwDriveError_(response,'revisar las carpetas existentes');
+    const data=JSON.parse(response.getContentText()),folders=data.files||[];
+    if(folders.some(folder=>folder.id!==exceptId&&String(folder.name||'').trim().toLocaleLowerCase('es')===target))return true;
+    previousToken=pageToken;pageToken=data.nextPageToken||'';
+    if(pageToken&&pageToken===previousToken)throw Error('Google Drive devolvió una página repetida. Volvé a intentar.');
+  }while(pageToken);
+  return false;
+}
+function throwDriveError_(response,operation){
+  const status=response.getResponseCode();
+  let data={};try{data=JSON.parse(response.getContentText())}catch(_){}
+  const detail=String(data.error?.message||'')+' '+response.getContentText();
+  if(status===403&&/ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(detail))
+    throw Error('Falta autorizar al Apps Script el permiso de escritura de Google Drive. La operación no se realizó.');
+  if(status===403)throw Error('Google Drive denegó el permiso para '+operation+'. Revisá la cuenta ejecutora y el acceso a esta carpeta.');
+  throw Error('Google Drive no pudo '+operation+' ('+status+').');
+}
+// Ejecutar una sola vez desde el editor, bajo la cuenta que publica el web app.
+// Apps Script mostrará el consentimiento de Drive; la carpeta de prueba se manda a papelera.
+function autorizarEscrituraDrive(){
+  let temporary=null;
+  try{
+    const root=DriveApp.getFolderById(LIBRARY_ROOT_);
+    temporary=root.createFolder('PRUEBA TEMPORAL AUTORIZACION TALLER');
+    const id=temporary.getId(),name=temporary.getName();
+    temporary.setTrashed(true);
+    console.log('Autorización de Drive y escritura verificadas; carpeta temporal enviada a papelera: '+id);
+    return {ok:true,name:name,trashed:true};
+  }catch(error){
+    if(temporary){
+      try{temporary.setTrashed(true)}catch(cleanupError){
+        console.error('No se pudo mandar a papelera la carpeta temporal '+temporary.getId()+': '+cleanupError.message);
+      }
+    }
+    throw Error('No se pudo completar la prueba de autorización de Drive: '+(error?.message||error));
+  }
+}
+function listarCarpetasAdministrables(session,parentId,pageToken){
+  validSession_(session);
+  if(String(parentId||LIBRARY_ROOT_)!==LIBRARY_ROOT_)throw Error('La administración está limitada a la carpeta principal de la biblioteca.');
+  allowedFile_(LIBRARY_ROOT_,true);
+  const q="'"+LIBRARY_ROOT_+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
+  const params={q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,
+    orderBy:'name',supportsAllDrives:true,includeItemsFromAllDrives:true};
+  if(pageToken)params.pageToken=String(pageToken);
+  const query=Object.keys(params).map(key=>encodeURIComponent(key)+'='+encodeURIComponent(params[key])).join('&');
+  const response=driveApi_('files?'+query);
+  if(response.getResponseCode()!==200)throwDriveError_(response,'listar las carpetas');
+  const data=JSON.parse(response.getContentText());
+  return {files:(data.files||[]).map(folder=>({id:folder.id,name:folder.name})),nextPageToken:data.nextPageToken||''};
+}
 function listarCarpeta(session,folderId,pageToken){
   validSession_(session);
   allowedFile_(folderId,true);
@@ -151,30 +228,188 @@ function listarCarpeta(session,folderId,pageToken){
           nextPageToken:d.nextPageToken||''};
 }
 function crearCarpeta(session,parentId,name){
-  requireAdminSession_(session);
-  const parent=String(parentId||'');
-  const folderName=String(name||'').trim();
-  if(folderName.length<1||folderName.length>120||/[\\/\u0000-\u001f]/.test(folderName))
-    throw Error('Usá un nombre de 1 a 120 caracteres, sin barras ni controles.');
-  allowedFile_(parent,true);
-  const q="'"+parent+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
-  const query='files?'+[
-    'q='+encodeURIComponent(q),
-    'fields='+encodeURIComponent('files(id,name)'),
-    'pageSize=1000','supportsAllDrives=true','includeItemsFromAllDrives=true'
-  ].join('&');
-  const existing=driveApi_(query);
-  if(existing.getResponseCode()!==200)throw Error('No se pudo revisar la carpeta principal antes de crear.');
-  const folders=JSON.parse(existing.getContentText()).files||[];
-  if(folders.some(folder=>String(folder.name||'').trim().toLocaleLowerCase()===folderName.toLocaleLowerCase()))
-    throw Error('Ya existe una carpeta con ese nombre en la lista principal.');
+  validSession_(session);
+  const parent=String(parentId||LIBRARY_ROOT_);
+  if(parent!==LIBRARY_ROOT_)throw Error('Solo se pueden crear carpetas dentro de la biblioteca principal.');
+  const folderName=normalizedFolderName_(name);
+  allowedFile_(LIBRARY_ROOT_,true);
+  if(rootFolderDuplicate_(folderName,''))throw Error('Ya existe una carpeta con ese nombre en la lista principal.');
   const created=driveApi_('files?fields='+encodeURIComponent('id,name,mimeType,parents')+'&supportsAllDrives=true',{
     method:'post',contentType:'application/json',
     payload:JSON.stringify({name:folderName,mimeType:'application/vnd.google-apps.folder',parents:[parent]})
   });
-  if(created.getResponseCode()<200||created.getResponseCode()>=300)
-    throw Error('Google Drive no pudo crear la carpeta ('+created.getResponseCode()+').');
+  if(created.getResponseCode()<200||created.getResponseCode()>=300)throwDriveError_(created,'crear la carpeta');
   return JSON.parse(created.getContentText());
+}
+function renombrarCarpeta(session,folderId,name){
+  validSession_(session);
+  const folder=manageableRootFolder_(folderId),folderName=normalizedFolderName_(name);
+  if(rootFolderDuplicate_(folderName,folder.id))throw Error('Ya existe otra carpeta con ese nombre en la lista principal.');
+  const response=driveApi_('files/'+encodeURIComponent(folder.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents'),{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({name:folderName})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'renombrar la carpeta');
+  return JSON.parse(response.getContentText());
+}
+function eliminarCarpeta(session,folderId){
+  const identity=requireAdminSession_(session);
+  const folder=manageableRootFolder_(folderId);
+  const response=driveApi_('files/'+encodeURIComponent(folder.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,trashed'),{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:true})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'mover la carpeta a la papelera');
+  const result=JSON.parse(response.getContentText());
+  recordTrashEvent_(result,actorLabel_(session,identity.uid),'trashed');
+  return {id:result.id,name:result.name,trashed:result.trashed===true};
+}
+function moverArchivo(session,fileId,destinationFolderId){
+  // Los tres roles activos pueden mover archivos dentro de la biblioteca.
+  validSession_(session);
+  const file=allowedFile_(String(fileId||''),false);
+  if(file.mimeType==='application/vnd.google-apps.folder')
+    throw Error('Esta acción mueve archivos, no carpetas.');
+  const destination=allowedFile_(String(destinationFolderId||''),true);
+  const parents=file.parents||[];
+  if(parents.includes(destination.id))
+    return {id:file.id,name:file.name,mimeType:file.mimeType,parents:parents,webViewLink:file.webViewLink||'',moved:false};
+  if(!parents.length)throw Error('El archivo no tiene una carpeta de origen válida.');
+  const query='addParents='+encodeURIComponent(destination.id)+
+    '&removeParents='+encodeURIComponent(parents.join(','))+
+    '&supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,webViewLink');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?'+query,{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)
+    throwDriveError_(response,'mover el archivo');
+  const result=JSON.parse(response.getContentText());
+  return {id:result.id,name:result.name,mimeType:result.mimeType,parents:result.parents||[],
+    webViewLink:result.webViewLink||'',moved:true};
+}
+function trashedMeta_(id){
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]{8,120}$/.test(id))throw Error('Identificador inválido.');
+  const response=driveApi_('files/'+encodeURIComponent(id)+'?fields=id,name,mimeType,size,modifiedTime,parents,trashed,trashedTime,webViewLink&supportsAllDrives=true');
+  if(response.getResponseCode()!==200)throw Error('El elemento de la papelera ya no está disponible.');
+  return JSON.parse(response.getContentText());
+}
+function trashedInsideLibrary_(file,cache){
+  const parents=file.parents||[];
+  if(!parents.length)return {inside:false,path:''};
+  const path=[];
+  let id=parents[0],seen={};
+  for(let i=0;i<40&&id;i++){
+    if(id===LIBRARY_ROOT_)return {inside:true,path:path.reverse().join(' / ')};
+    if(seen[id])break;seen[id]=true;
+    let parent=cache[id];
+    if(parent===undefined){
+      const r=driveApi_('files/'+encodeURIComponent(id)+'?fields=id,name,mimeType,parents,trashed&supportsAllDrives=true');
+      if(r.getResponseCode()!==200){cache[id]=null;break}
+      try{parent=JSON.parse(r.getContentText());cache[id]=parent}catch(_){cache[id]=null;break}
+    }
+    if(!parent)break;
+    path.push(String(parent.name||'Carpeta'));
+    id=(parent.parents||[])[0]||'';
+  }
+  return {inside:false,path:''};
+}
+function trashEvent_(id){
+  try{return JSON.parse(PropertiesService.getScriptProperties().getProperty('library_trash_'+id)||'null')}catch(_){return null}
+}
+function actorLabel_(session,uid){
+  try{
+    const raw=CacheService.getScriptCache().get('library_'+session),identity=JSON.parse(raw||'{}');
+    const part=String(identity.token||'').split('.')[1];
+    if(part){
+      const payload=JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(part)).getDataAsString());
+      if(payload.email)return String(payload.email);
+    }
+  }catch(_){}
+  return String(uid||'Usuario');
+}
+function recordTrashEvent_(file,actor,action){
+  try{
+    const props=PropertiesService.getScriptProperties();
+    const record={id:file.id,name:file.name,action:action,actor:String(actor||'Usuario'),at:new Date().toISOString()};
+    props.setProperty('library_trash_'+file.id,JSON.stringify(record));
+  }catch(error){console.error('No se pudo guardar el registro de papelera para '+file.id+': '+error.message)}
+}
+function listarPapelera(session,pageToken){
+  validSession_(session);
+  const cache={},q='trashed = true';
+  const params={q:q,fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime,trashedTime,parents,webViewLink)',pageSize:1000,
+    supportsAllDrives:true,includeItemsFromAllDrives:true,orderBy:'modifiedTime desc'};
+  if(pageToken)params.pageToken=String(pageToken);
+  const query=Object.keys(params).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(params[k])).join('&');
+  const response=driveApi_('files?'+query);
+  if(response.getResponseCode()!==200)throwDriveError_(response,'leer la papelera');
+  const data=JSON.parse(response.getContentText()),files=[];
+  for(const file of data.files||[]){
+    const location=trashedInsideLibrary_(file,cache);
+    if(!location.inside)continue;
+    const event=trashEvent_(file.id);
+    files.push({id:file.id,name:file.name,mimeType:file.mimeType,size:Number(file.size)||0,
+      trashedTime:file.trashedTime||'',parentPath:location.path,webViewLink:file.webViewLink||'',
+      deletedBy:event?.actor||'',deletedAt:event?.at||file.trashedTime||file.modifiedTime||''});
+  }
+  return {files:files,nextPageToken:data.nextPageToken||''};
+}
+function eliminarArchivo(session,fileId){
+  const uid=validSession_(session),actor=actorLabel_(session,uid);
+  const file=allowedFile_(String(fileId||''),false);
+  if(file.mimeType==='application/vnd.google-apps.folder')throw Error('Las carpetas solo las puede eliminar el administrador.');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,trashed,trashedTime'),{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:true})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'enviar el archivo a la papelera');
+  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,actor,'trashed');
+  return {id:result.id,name:result.name,trashed:result.trashed===true};
+}
+function restaurarElemento(session,fileId){
+  const uid=validSession_(session),actor=actorLabel_(session,uid),file=trashedMeta_(String(fileId||'')),location=trashedInsideLibrary_(file,{});
+  if(!file.trashed||!location.inside)throw Error('El elemento no está en la papelera de la biblioteca.');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,trashed'),{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:false})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'restaurar el elemento');
+  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,actor,'restored');
+  return {id:result.id,name:result.name,trashed:false};
+}
+function eliminarDefinitivamente(session,fileId){
+  requireAdminSession_(session);
+  const file=trashedMeta_(String(fileId||'')),location=trashedInsideLibrary_(file,{});
+  if(!file.trashed||!location.inside)throw Error('El elemento no está en la papelera de la biblioteca.');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true',{
+    method:'delete'
+  });
+  if(response.getResponseCode()!==204&&response.getResponseCode()!==200)
+    throwDriveError_(response,'eliminar definitivamente el elemento');
+  try{PropertiesService.getScriptProperties().deleteProperty('library_trash_'+file.id)}catch(_){}
+  return {id:file.id,name:file.name,deleted:true};
+}
+function listarCarpetasDestino(session){
+  validSession_(session);allowedFile_(LIBRARY_ROOT_,true);
+  const results=[],queue=[{id:LIBRARY_ROOT_,path:''}],seen={};
+  while(queue.length&&results.length<5000){
+    const current=queue.shift();
+    if(seen[current.id])continue;seen[current.id]=true;
+    let pageToken='';
+    do{
+      const q="'"+current.id+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
+      const params={q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,orderBy:'name',
+        supportsAllDrives:true,includeItemsFromAllDrives:true};
+      if(pageToken)params.pageToken=pageToken;
+      const query=Object.keys(params).map(k=>encodeURIComponent(k)+'='+encodeURIComponent(params[k])).join('&');
+      const response=driveApi_('files?'+query);
+      if(response.getResponseCode()!==200)throwDriveError_(response,'listar las carpetas destino');
+      const data=JSON.parse(response.getContentText());
+      for(const folder of data.files||[]){
+        const path=current.path?current.path+' / '+folder.name:folder.name;
+        results.push({id:folder.id,name:folder.name,path:path});
+        queue.push({id:folder.id,path:path});
+      }
+      pageToken=data.nextPageToken||'';
+    }while(pageToken);
+  }
+  return {folders:results,limited:queue.length>0};
 }
 function infoArchivo(session,fileId){
   validSession_(session);
