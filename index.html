@@ -90,7 +90,7 @@ const DEFAULT_DRIVE_EMAIL='manuales.taller.exolgan@gmail.com';
 const LIBRARY_SERVICE_URL='https://script.google.com/macros/s/AKfycbzJ62vcLNUG9LU9r3zc6lMz83XRXAk1acrAYsx69JC-rJbsteEDBmOjBZpj-2UEyh4/exec';
 const DIRECT_LIB_DEFAULT=false;
 const DIRECT_LIB_FLAG='taller20_direct_library_test';
-const useDirectLibrary=()=>false;
+const useDirectLibrary=()=>true;
 const useServerLibrary=()=>true;
 let activeUser=null,isAdmin=false,driveAccessToken=null,driveTokenExpiry=0,driveTrail=[],currentMachineIndex=null,pdfObjectUrl=null,driveOwnerEmail=DEFAULT_DRIVE_EMAIL;
 const libraryServer=createLibraryServer({url:LIBRARY_SERVICE_URL,getIdToken:async()=>{
