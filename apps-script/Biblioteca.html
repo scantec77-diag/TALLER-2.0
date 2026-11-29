@@ -83,11 +83,10 @@ function appendSafeWordNode(parent,node){
   for(const child of node.childNodes)appendSafeWordNode(element,child);
   parent.appendChild(element);
 }
-async function renderDocx(file,version,panel,actions){
-  const result=await downloadData(file,version);
+async function renderDocxData(result,version,panel,actions){
   if(version!==operation)return;
   pdfObjectUrl=URL.createObjectURL(result.blob);
-  const anchor=link(pdfObjectUrl,'⬇ Descargar Word original');anchor.download=result.meta.name;actions.append(' · ',anchor);
+  const anchor=link(pdfObjectUrl,'⬇ Descargar Word convertido');anchor.download=result.meta.name;actions.append(' · ',anchor);
   status('Preparando el lector Word…');
   const mammoth=await loadMammoth();
   if(version!==operation)return;
@@ -96,9 +95,13 @@ async function renderDocx(file,version,panel,actions){
   const parsed=new DOMParser().parseFromString(converted.value||'','text/html');
   const article=document.createElement('article');article.className='word-document';
   for(const child of parsed.body.childNodes)appendSafeWordNode(article,child);
-  if(!article.textContent.trim()&&!article.querySelector('img'))throw Error('El Word no contiene texto o imágenes que se puedan mostrar.');
+  if(!article.textContent.trim()&&!article.querySelector('img'))throw Error('El Word convertido no contiene texto o imágenes que se puedan mostrar.');
   panel.append(article);
   status('Word listo ✓ · documento completo en lectura continua.');
+}
+async function renderDocx(file,version,panel,actions){
+  const result=await downloadData(file,version);
+  await renderDocxData(result,version,panel,actions);
 }
 function showTrail(){
   const wrap=$('path');wrap.replaceChildren();
@@ -269,6 +272,22 @@ async function openFile(file){
   try{
     if(docx){
       try{await renderDocx(file,version,panel,actions);return}catch(error){if(version!==operation)return;status('No se pudo leer Word directamente; probando conversión compatible…')}
+    }else if(word){
+      try{
+        const startedAt=Date.now();
+        status('Convirtiendo el Word antiguo…');
+        conversionTimer=setInterval(()=>{if(version===operation)status('Convirtiendo el Word antiguo… '+Math.floor((Date.now()-startedAt)/1000)+' s')},1000);
+        const exp=await gs('exportarDocumentoPDF',librarySession,file.id,'docx');
+        if(conversionTimer){clearInterval(conversionTimer);conversionTimer=null}
+        const raw=atob(exp.base64),bytes=new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+        await renderDocxData({meta:{name:exp.name,mimeType:exp.mimeType},blob:new Blob([bytes],{type:exp.mimeType})},version,panel,actions);
+        return;
+      }catch(error){
+        if(version!==operation)return;
+        if(conversionTimer){clearInterval(conversionTimer);conversionTimer=null}
+        status('No se pudo mostrar Word continuo; intentando la vista PDF…');
+      }
     }
     let result;
     if(native||word){
