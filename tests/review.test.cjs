@@ -89,11 +89,13 @@ test('update checker shows its status and lets the user retry manually',()=>{
  assert.match(updater,/no respondió en 8 segundos/);
  assert.match(updater,/Actualización disponible/);
 });
-test('each deployment renders a new service worker cache version',()=>{
+test('each immutable release gets its worker while the root worker stays stable',()=>{
  const worker=fs.readFileSync('firebase-messaging-sw.js','utf8');
  const workflow=fs.readFileSync('.github/workflows/publicar-taller.yml','utf8');
  assert.match(worker,/TALLER_BUILD_VERSION = 'main-[0-9a-f]{40}'/);
- assert(workflow.includes("TALLER_BUILD_VERSION = '${BUILD_VERSION}';"));
+ assert(workflow.includes("TALLER_BUILD_VERSION = 'main-${RELEASE_SHA}';"));
+ assert.match(workflow,/cp firebase-messaging-sw\.js _site\/firebase-messaging-sw\.js/);
+ assert.doesNotMatch(workflow,/cp _site\/firebase-messaging-sw\.js firebase-messaging-sw\.js/);
 });
 
 

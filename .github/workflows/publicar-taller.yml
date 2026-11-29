@@ -25,8 +25,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Obtener versión actual
+      - name: Obtener código y versiones históricas
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Comprobar código y regresiones
         run: node --test tests/*.test.cjs
@@ -37,27 +39,61 @@ jobs:
       - name: Preparar archivos web
         shell: bash
         run: |
-          mkdir -p _site/assets _site/updates
+          set -euo pipefail
+          mkdir -p _site/assets _site/updates _site/releases
           BUILD_VERSION="main-${GITHUB_SHA}"
           APP_DISPLAY_VERSION="$(tr -d '[:space:]' < APP_VERSION)"
           if ! [[ "$APP_DISPLAY_VERSION" =~ ^[0-9]+$ ]]; then echo "APP_VERSION debe ser un número entero."; exit 1; fi
-          sed -E "s/data-app-version=\"[^\"]*\"/data-app-version=\"${BUILD_VERSION}\"/; s/data-app-display-version=\"[^\"]*\"/data-app-display-version=\"${APP_DISPLAY_VERSION}\"/" index.html > _site/index.html
-          sed -E "s/const TALLER_BUILD_VERSION = '[^']*';/const TALLER_BUILD_VERSION = '${BUILD_VERSION}';/" firebase-messaging-sw.js > _site/firebase-messaging-sw.js
-          cp firebase-config.js push-config.js push-notifications.js app-updates.js manual-content-search.js manual-ocr.js library-server.js progressive-pdf.js taller-ia.js taller-ia.css _site/
+
+          cp launcher.html _site/index.html
+          # El worker de la raíz se mantiene estable para no borrar la versión fijada
+          # de instalaciones antiguas al visitar el lanzador.
+          cp firebase-messaging-sw.js _site/firebase-messaging-sw.js
+          cp -R assets/. _site/assets/
+
+          RELEASE_VERSIONS="$(jq -r 'keys[]' RELEASE_HISTORY.json)"
+          if ! printf '%s\n' "$RELEASE_VERSIONS" | grep -qx "$APP_DISPLAY_VERSION"; then
+            RELEASE_VERSIONS="$(printf '%s\n%s' "$RELEASE_VERSIONS" "$APP_DISPLAY_VERSION")"
+          fi
+          while IFS= read -r RELEASE_VERSION; do
+            [ -n "$RELEASE_VERSION" ] || continue
+            if [ "$RELEASE_VERSION" = "$APP_DISPLAY_VERSION" ]; then
+              RELEASE_SHA="$GITHUB_SHA"
+            else
+              RELEASE_SHA="$(jq -r --arg version "$RELEASE_VERSION" '.[$version]' RELEASE_HISTORY.json)"
+            fi
+            if ! git cat-file -e "${RELEASE_SHA}^{commit}"; then
+              echo "No se encontró el commit de la versión $RELEASE_VERSION: $RELEASE_SHA"
+              exit 1
+            fi
+            RELEASE_SOURCE="$(mktemp -d)"
+            git archive "$RELEASE_SHA" | tar -x -C "$RELEASE_SOURCE"
+            RELEASE_DIR="_site/releases/v${RELEASE_VERSION}"
+            mkdir -p "$RELEASE_DIR"
+            cp "$RELEASE_SOURCE/index.html" "$RELEASE_DIR/index.html"
+            cp "$RELEASE_SOURCE"/*.js "$RELEASE_DIR/"
+            cp "$RELEASE_SOURCE"/*.css "$RELEASE_DIR/"
+            cp -R "$RELEASE_SOURCE/assets" "$RELEASE_DIR/assets"
+            cp app-updates.js "$RELEASE_DIR/app-updates.js"
+            sed -E "s/data-app-version=\"[^\"]*\"/data-app-version=\"main-${RELEASE_SHA}\"/; s/data-app-display-version=\"[^\"]*\"/data-app-display-version=\"${RELEASE_VERSION}\"/" "$RELEASE_DIR/index.html" > "$RELEASE_DIR/index.html.tmp"
+            mv "$RELEASE_DIR/index.html.tmp" "$RELEASE_DIR/index.html"
+            sed -E "s/const TALLER_BUILD_VERSION = '[^']*';/const TALLER_BUILD_VERSION = 'main-${RELEASE_SHA}';/" "$RELEASE_DIR/firebase-messaging-sw.js" > "$RELEASE_DIR/firebase-messaging-sw.js.tmp"
+            mv "$RELEASE_DIR/firebase-messaging-sw.js.tmp" "$RELEASE_DIR/firebase-messaging-sw.js"
+            rm -rf "$RELEASE_SOURCE"
+          done <<< "$RELEASE_VERSIONS"
+
           cat > _site/updates/stable.json <<EOF
           {"channel":"stable","version":"${BUILD_VERSION}","displayVersion":"${APP_DISPLAY_VERSION}","commit":"${GITHUB_SHA}","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","url":"https://scantec77-diag.github.io/TALLER-2.0/"}
           EOF
-          cp -R assets/. _site/assets/
           touch _site/.nojekyll
           test -f _site/index.html
-          test -f _site/app-updates.js
           test -f _site/updates/stable.json
-          ! grep -q '__TALLER_BUILD_VERSION__' _site/index.html
-          ! grep -q 'data-app-version="__TALLER_BUILD_VERSION__"' _site/index.html
-          test -f _site/progressive-pdf.js
-          test -f _site/taller-ia.js
-          test -f _site/taller-ia.css
-          grep -q 'card-sisu' _site/index.html
+          test -f "_site/releases/v${APP_DISPLAY_VERSION}/index.html"
+          test -f "_site/releases/v${APP_DISPLAY_VERSION}/app-updates.js"
+          test -f "_site/releases/v${APP_DISPLAY_VERSION}/progressive-pdf.js"
+          test -f "_site/releases/v${APP_DISPLAY_VERSION}/taller-ia.js"
+          test -f "_site/releases/v${APP_DISPLAY_VERSION}/taller-ia.css"
+          grep -q 'card-sisu' "_site/releases/v${APP_DISPLAY_VERSION}/index.html"
 
       - name: Cargar sitio
         uses: actions/upload-pages-artifact@v4
@@ -68,20 +104,22 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      # El sitio también está configurado para publicar la rama main. Dejar estos
-      # archivos renderizados en la rama mantiene visible el canal estable ahí.
-      - name: Sincronizar versión y canal con la rama publicada
+      # La página principal pasa a ser un lanzador que conserva la versión elegida.
+      - name: Sincronizar canal y versiones con la rama publicada
         shell: bash
         run: |
-          cp _site/index.html index.html
-          cp _site/firebase-messaging-sw.js firebase-messaging-sw.js
           mkdir -p updates
           cp _site/updates/stable.json updates/stable.json
+          APP_DISPLAY_VERSION="$(tr -d '[:space:]' < APP_VERSION)"
+          if ! jq -e --arg version "$APP_DISPLAY_VERSION" 'has($version)' RELEASE_HISTORY.json >/dev/null; then
+            jq --arg version "$APP_DISPLAY_VERSION" --arg sha "$GITHUB_SHA" '.[$version] = $sha' RELEASE_HISTORY.json > RELEASE_HISTORY.json.tmp
+            mv RELEASE_HISTORY.json.tmp RELEASE_HISTORY.json
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html firebase-messaging-sw.js updates/stable.json
+          git add updates/stable.json RELEASE_HISTORY.json
           if git diff --cached --quiet; then
-            echo "La rama ya contiene la versión estable actual."
+            echo "La rama ya contiene el canal estable actual."
             exit 0
           fi
           git commit -m "chore: publicar canal estable [skip ci]"
