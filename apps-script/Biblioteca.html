@@ -14,8 +14,11 @@ button:disabled{opacity:.45}input{font:inherit;width:100%;background:#122237;col
 .move-dialog{width:min(440px,calc(100vw - 28px));max-height:85vh;overflow:auto;background:#142337;color:#edf3fa;border:1px solid #6b8eae;border-radius:14px;padding:16px}
 .move-dialog select{width:100%;padding:11px;background:#122237;color:white;border:1px solid #56738e;border-radius:8px}
 .move-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.move-path{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.move-folder-list{max-height:45vh;overflow:auto}
+.move-folder-row{display:flex;gap:7px;margin:5px 0}.move-folder-row .move-choose{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.move-open{flex:0 0 auto}.pdf-pages{max-width:900px;margin:14px auto}.pdf-page{width:min(100%,900px);aspect-ratio:0.707;background:#fff;margin:12px auto;box-shadow:0 2px 10px #0005;overflow:hidden}.pdf-page canvas{display:block;width:100%;height:auto;background:#fff}
 #path{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
-#status{min-height:22px}#pdfCanvas{display:block;max-width:100%;margin:15px auto;background:#fff}
+#status{min-height:22px}
 .toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
 a{color:#a8d6ff}#results{max-width:100%}
 </style>
@@ -37,7 +40,7 @@ const librarySession=<?!= sessionJson ?>;
 const ROOT_FOLDER_ID=<?!= folderJson ?>;
 const START_NAME=<?!= folderNameJson ?>;
 const LIMIT=80,PDF_WORKER='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-let trail=[{id:ROOT_FOLDER_ID,name:START_NAME}],files=[],search='',page=0,busy=false,operation=0,pdfObjectUrl=null;
+let trail=[{id:ROOT_FOLDER_ID,name:START_NAME}],files=[],search='',page=0,busy=false,operation=0,pdfObjectUrl=null,pdfObserver=null,pdfRenderTasks=new Map();
 const $=id=>document.getElementById(id);
 function status(s){$('status').textContent=String(s)}
 function gs(name,...args){return new Promise((resolve,reject)=>{
@@ -90,36 +93,60 @@ function paintFiles(){
 async function moveFile(file){
   const dlg=document.createElement('dialog');dlg.className='move-dialog';
   const title=document.createElement('h2');title.textContent='Mover archivo';
-  const prompt=document.createElement('p');prompt.textContent='Elegí una carpeta de destino para «'+file.name+'».';
-  const label=document.createElement('label');label.textContent='Carpeta de destino';
-  const select=document.createElement('select');select.setAttribute('aria-label','Carpeta de destino');
-  const statusLine=document.createElement('p');statusLine.setAttribute('role','status');statusLine.textContent='Cargando carpetas…';
+  const prompt=document.createElement('p');prompt.textContent='Elegí una carpeta destino para «'+file.name+'».';
+  const path=document.createElement('div');path.className='move-path';
+  const list=document.createElement('div');list.className='move-folder-list';
+  const statusLine=document.createElement('p');statusLine.setAttribute('role','status');
   const actions=document.createElement('div');actions.className='move-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';
-  const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Mover';confirm.disabled=true;
-  label.appendChild(select);actions.append(cancel,confirm);dlg.append(title,prompt,label,statusLine,actions);
-  document.body.appendChild(dlg);
+  const confirm=document.createElement('button');confirm.type='button';confirm.textContent='Mover aquí';confirm.disabled=true;
+  actions.append(cancel,confirm);dlg.append(title,prompt,path,statusLine,list,actions);document.body.appendChild(dlg);
+  let destination=null,trail=[];
   cancel.onclick=()=>dlg.close();dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
   const version=operation;
-  try{
-    const result=await gs('listarCarpetasDestino',librarySession);
-    if(version!==operation||!dlg.isConnected)return;
-    const current=trail[trail.length-1]?.id;
-    const destinations=(result.folders||[]).filter(folder=>folder.id!==current);
-    select.replaceChildren();
-    if(!destinations.length){statusLine.textContent='No hay carpetas destino disponibles.';return}
-    for(const folder of destinations){
-      const option=document.createElement('option');option.value=folder.id;option.textContent=folder.path;select.appendChild(option);
-    }
-    statusLine.textContent=destinations.length+' carpetas disponibles.'+(result.limited?' Se muestran las primeras 5.000.':'');
-    confirm.disabled=false;
-  }catch(error){statusLine.textContent='No se pudieron cargar las carpetas: '+errorString(error);return}
+  function paintPath(){
+    path.replaceChildren();
+    trail.forEach((entry,index)=>{
+      const crumb=document.createElement('button');crumb.type='button';crumb.textContent=(index?'› ':'📁 ')+entry.name;
+      crumb.onclick=()=>{trail=trail.slice(0,index+1);destination=null;confirm.disabled=true;loadFolders()};
+      path.appendChild(crumb);
+    });
+  }
+  async function loadFolders(){
+    const current=trail[trail.length-1];
+    statusLine.textContent='Cargando subcarpetas de '+current.name+'…';list.replaceChildren();confirm.disabled=true;
+    try{
+      const result=await gs('listarSubcarpetasDestino',librarySession,current.id);
+      if(version!==operation||!dlg.isConnected||trail[trail.length-1]?.id!==current.id)return;
+      paintPath();
+      const here=document.createElement('button');here.type='button';here.className='move-choose';
+      here.textContent='Elegir esta carpeta: '+current.name;
+      here.onclick=()=>{destination={id:current.id,name:trail.slice(1).map(x=>x.name).join(' / ')||current.name};confirm.disabled=false;statusLine.textContent='Destino seleccionado: '+destination.name};
+      list.appendChild(here);
+      const folders=result.folders||[];
+      if(!folders.length){statusLine.textContent='No hay subcarpetas aquí. Elegí esta carpeta como destino.';return}
+      for(const folder of folders){
+        const row=document.createElement('div');row.className='move-folder-row';
+        const choose=document.createElement('button');choose.type='button';choose.className='move-choose';choose.textContent='📁 '+folder.name;
+        choose.onclick=()=>{destination={id:folder.id,name:trail.slice(1).map(x=>x.name).concat(folder.name).join(' / ')};confirm.disabled=false;statusLine.textContent='Destino seleccionado: '+destination.name};
+        const open=document.createElement('button');open.type='button';open.className='move-open';open.textContent='Abrir ›';
+        open.setAttribute('aria-label','Abrir carpeta '+folder.name);
+        open.onclick=()=>{trail.push({id:folder.id,name:folder.name});destination=null;confirm.disabled=true;loadFolders()};
+        row.append(choose,open);list.appendChild(row);
+      }
+      statusLine.textContent=folders.length+' subcarpetas cargadas en '+current.name+'.';
+    }catch(error){if(version===operation)statusLine.textContent='No se pudieron cargar los destinos: '+errorString(error)}
+  }
+  const initial=await gs('listarSubcarpetasDestino',librarySession,'').catch(error=>{statusLine.textContent='No se pudieron cargar los destinos: '+errorString(error);return null});
+  if(!initial||version!==operation||!dlg.isConnected)return;
+  trail=[{id:initial.parent.id,name:initial.parent.name||'Biblioteca'}];
+  await loadFolders();
   confirm.onclick=async()=>{
-    const destination=select.value;if(!destination)return;
+    if(!destination)return;
     confirm.disabled=true;cancel.disabled=true;statusLine.textContent='Moviendo archivo…';
     try{
-      const result=await gs('moverArchivo',librarySession,file.id,destination);
-      statusLine.textContent=result.moved===false?'El archivo ya estaba en esa carpeta.':'Archivo movido a «'+(select.selectedOptions[0]?.textContent||'la carpeta elegida')+'».';
+      const result=await gs('moverArchivo',librarySession,file.id,destination.id);
+      statusLine.textContent=result.moved===false?'El archivo ya estaba en esa carpeta.':'Archivo movido a «'+destination.name+'».';
       setTimeout(()=>{if(dlg.open)dlg.close();browse()},650);
     }catch(error){statusLine.textContent='No se pudo mover: '+errorString(error);confirm.disabled=false;cancel.disabled=false}
   };
@@ -141,7 +168,11 @@ async function browse(){
   }catch(e){if(version===operation)status('No se pudo leer la carpeta: '+errorString(e))}
   finally{if(version===operation){busy=false;paintFiles()}}
 }
-function releasePdf(){if(pdfObjectUrl){URL.revokeObjectURL(pdfObjectUrl);pdfObjectUrl=null}}
+function releasePdf(){
+  if(pdfObserver){pdfObserver.disconnect();pdfObserver=null}
+  for(const task of pdfRenderTasks.values()){try{task.cancel()}catch(_){}}
+  pdfRenderTasks.clear();if(pdfObjectUrl){URL.revokeObjectURL(pdfObjectUrl);pdfObjectUrl=null}
+}
 async function downloadData(file,version){
   const meta=await gs('infoArchivo',librarySession,file.id);
   if(meta.size<=0)throw Error('Este documento no se puede descargar directamente.');
@@ -169,9 +200,11 @@ async function openFile(file){
   back.onclick=()=>browse();panel.append(back);
   const actions=document.createElement('p');panel.append(actions);
   const native=file.mimeType.startsWith('application/vnd.google-apps.');
+  const word=/\.docx?$/i.test(file.name)||['application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimeType);
   try{
     let result;
-    if(native){
+    if(native||word){
+      if(word)status('Convirtiendo el documento Word para lectura…');
       const exp=await gs('exportarDocumentoPDF',librarySession,file.id);
       const raw=atob(exp.base64),bytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
@@ -181,8 +214,8 @@ async function openFile(file){
     pdfObjectUrl=URL.createObjectURL(result.blob);
     const anchor=link(pdfObjectUrl,'⬇ Descargar archivo');
     anchor.download=result.meta.name;actions.append(' · ',anchor);
-    const isPdf=native||file.mimeType==='application/pdf'||/\.pdf$/i.test(file.name);
-    if(!isPdf){status('Archivo listo para descargar.');return}
+    const isPdf=native||word||file.mimeType==='application/pdf'||/\.pdf$/i.test(file.name);
+    if(!isPdf){status('Este formato queda listo para descargar.');return}
     if(!window.pdfjsLib){
       const iframe=document.createElement('iframe');iframe.title='Manual PDF';iframe.src=pdfObjectUrl;
       iframe.style='width:100%;height:75vh;border:0';panel.append(iframe);
@@ -191,39 +224,58 @@ async function openFile(file){
     pdfjsLib.GlobalWorkerOptions.workerSrc=PDF_WORKER;
     const pdf=await pdfjsLib.getDocument({url:pdfObjectUrl,isEvalSupported:false}).promise;
     if(version!==operation)return;
-    const bar=document.createElement('div');bar.className='toolbar';
-    const prev=document.createElement('button');prev.textContent='← Anterior';
-    const number=document.createElement('span');
-    const next=document.createElement('button');next.textContent='Siguiente →';
-    bar.append(prev,number,next);panel.append(bar);
-    const canvas=document.createElement('canvas');canvas.id='pdfCanvas';panel.append(canvas);
-    const ctx=canvas.getContext('2d');
-    let current=1,renderNumber=0,rendering=false;
-    const render=async()=>{
-      if(rendering||version!==operation)return;
-      rendering=true;
+    const firstPage=await pdf.getPage(1);
+    if(version!==operation)return;
+    const baseViewport=firstPage.getViewport({scale:1});
+    const pageList=document.createElement('div');pageList.className='pdf-pages';panel.append(pageList);
+    const holders=new Array(pdf.numPages+1);
+    for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++){
+      const holder=document.createElement('section');holder.className='pdf-page';
+      holder.style.aspectRatio=baseViewport.width+'/'+baseViewport.height;
+      holder.setAttribute('aria-label','Página '+pageNumber);
+      const canvas=document.createElement('canvas');holder.append(canvas);pageList.append(holder);holders[pageNumber]=holder;
+    }
+    const renderPage=async(pageNumber,holder)=>{
+      if(version!==operation||holder.dataset.rendering==='true'||holder.dataset.rendered==='true')return;
+      holder.dataset.rendering='true';
       try{
-      const seq=++renderNumber;status('Mostrando página '+current+'…');
-      const p=await pdf.getPage(current);
-      if(version!==operation||seq!==renderNumber)return;
-      const original=p.getViewport({scale:1});
-      const available=Math.min(900,Math.max(260,document.body.clientWidth-24));
-      const ratio=Math.min(window.devicePixelRatio||1,2);
-      const viewport=p.getViewport({scale:available/original.width*ratio});
-      canvas.width=viewport.width;canvas.height=viewport.height;
-      canvas.style.width=(viewport.width/ratio)+'px';
-      canvas.style.height=(viewport.height/ratio)+'px';
-      await p.render({canvasContext:ctx,viewport}).promise;
-      if(version!==operation||seq!==renderNumber)return;
-      number.textContent='Página '+current+' de '+pdf.numPages;
-      prev.disabled=current===1;next.disabled=current===pdf.numPages;
-      status('PDF cargado ✓');
-      }catch(e){if(version===operation)status('No se pudo mostrar la página: '+errorString(e))}
-      finally{rendering=false}
+        const page=pageNumber===1?firstPage:await pdf.getPage(pageNumber);
+        if(version!==operation)return;
+        const cssWidth=holder.clientWidth||Math.min(900,Math.max(260,document.body.clientWidth-24));
+        const ratio=Math.min(window.devicePixelRatio||1,1.5);
+        const viewport=page.getViewport({scale:cssWidth/baseViewport.width*ratio});
+        const canvas=holder.querySelector('canvas');
+        canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+        canvas.style.width='100%';canvas.style.height='auto';
+        const task=page.render({canvasContext:canvas.getContext('2d'),viewport});
+        pdfRenderTasks.set(pageNumber,task);await task.promise;
+        if(version===operation)holder.dataset.rendered='true';
+      }catch(error){
+        if(error?.name!=='RenderingCancelledException'&&version===operation){
+          holder.dataset.error='true';status('No se pudo mostrar la página '+pageNumber+': '+errorString(error));
+        }
+      }finally{holder.dataset.rendering='false';pdfRenderTasks.delete(pageNumber)}
     };
-    prev.onclick=()=>{if(!rendering&&current>1){current--;render()}};
-    next.onclick=()=>{if(!rendering&&current<pdf.numPages){current++;render()}};
-    await render();
+    await renderPage(1,holders[1]);
+    if(version!==operation)return;
+    pdfObserver=new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        const pageNumber=Number(entry.target.getAttribute('aria-label')?.replace('Página ',''));
+        if(!pageNumber)continue;
+        if(entry.isIntersecting)renderPage(pageNumber,entry.target);
+        else{
+          const task=pdfRenderTasks.get(pageNumber);
+          if(task){try{task.cancel()}catch(_){}}
+          else if(entry.target.dataset.rendered==='true'){
+            const canvas=entry.target.querySelector('canvas');canvas.width=0;canvas.height=0;
+            entry.target.dataset.rendered='false';
+          }
+        }
+      }
+    },{rootMargin:'120% 0px',threshold:0.01});
+    for(let pageNumber=1;pageNumber<=pdf.numPages;pageNumber++)pdfObserver.observe(holders[pageNumber]);
+    status('PDF cargado ✓ · '+pdf.numPages+' páginas. Desplazate para leerlo.');
+
   }catch(e){if(version===operation)status('No se pudo abrir el archivo: '+errorString(e)+'. Volvé a la biblioteca para elegir otro documento.')}
 }
 $('search').addEventListener('input',paintFiles);
