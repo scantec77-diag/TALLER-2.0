@@ -29,7 +29,8 @@ export function createLibraryServer({url, getIdToken, timeoutMs = 12000}) {
     if (force) close();
     if (remote) return;
     if (connecting) return connecting;
-    const currentGeneration = generation; let attemptFrame;
+    const currentGeneration = generation; let attemptFrame, timer;
+    const timeoutError = () => Error('La conexión con la biblioteca no respondió en 12 segundos. Revisá la conexión y tocá Reconectar y volver a leer.');
     const attempt = (async () => {
       const token = await getIdToken();
       if (generation !== currentGeneration) throw Error('La sesión de Taller cambió.');
@@ -41,15 +42,27 @@ export function createLibraryServer({url, getIdToken, timeoutMs = 12000}) {
       for (const [key, value] of Object.entries({idToken: token, mode: 'bridge', bridgeNonce: nonce})) {
         const input = document.createElement('input'); input.type = 'hidden'; input.name = key; input.value = value; form.appendChild(input);
       }
-      let currentReady;
-      const loaded = new Promise((resolve, reject) => { ready = currentReady = {resolve, reject}; });
-      const timer = setTimeout(() => currentReady.reject(Error('El puente de la biblioteca no respondió en 12 segundos. Revisá la conexión y tocá Reconectar y volver a leer.')), timeoutMs);
+      const loaded = new Promise((resolve, reject) => { ready = {resolve, reject}; });
       document.body.appendChild(form); form.submit(); form.remove();
-      try { await loaded; } finally { clearTimeout(timer); if (ready === currentReady) ready = null; }
+      await loaded;
     })();
     connecting = attempt;
-    try { await attempt; } catch (error) { attemptFrame?.remove(); if (frame === attemptFrame) frame = null; throw error; }
-    finally { if (connecting === attempt) connecting = null; }
+    const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(timeoutError()), timeoutMs); });
+    try { await Promise.race([attempt, deadline]); }
+    catch (error) {
+      if (generation === currentGeneration) {
+        generation++;
+        nonce = null;
+        ready?.reject(error);
+        ready = null;
+        attemptFrame?.remove();
+        if (frame === attemptFrame) frame = null;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      if (connecting === attempt) connecting = null;
+    }
   }
   async function request(method, args = [], retry = true) {
     await connect();
