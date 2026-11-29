@@ -8,8 +8,23 @@ let registration = null;
 let applying = false;
 let lastCheck = 0;
 
+const versionBadge = (() => {
+  const header = document.querySelector('header .header-brand');
+  if (!header) return null;
+  const badge = document.createElement('p');
+  badge.id = 'appVersionBadge';
+  badge.className = 'ui-version';
+  badge.setAttribute('role', 'status');
+  badge.setAttribute('aria-live', 'polite');
+  badge.style.cssText = 'display:block;margin:4px 0 0;white-space:normal;overflow-wrap:anywhere';
+  badge.textContent = 'Versión actual: ' + BUILD_VERSION;
+  header.appendChild(badge);
+  return badge;
+})();
+
 function showUpdate(version) {
-  if (message) message.textContent = 'Hay una versión nueva de Taller (' + version + ') en el canal estable.';
+  if (versionBadge) versionBadge.textContent = 'Actualización disponible: ' + BUILD_VERSION + ' → ' + version;
+  if (message) message.textContent = 'Actualización disponible: ' + BUILD_VERSION + ' → ' + version + ' en el canal estable.';
   if (notice) notice.hidden = false;
 }
 
