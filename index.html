@@ -717,10 +717,15 @@ async function refreshHomeFolders(userId){
   do{const listing=await libraryServer.request('listarCarpeta',[config.root,next]);files.push(...(listing.files||[]));next=listing.nextPageToken||''}while(next);
   if(!activeUser||activeUser.uid!==userId||!document.getElementById('homeFolderGrid'))return;
   const merged=new Map(config.machines.filter(m=>!config.removed.includes(m.folder)).map(m=>[m.folder,m]));
+  const liveFolderIds=new Set();
   for(const file of files){
-   if(file.mimeType!=='application/vnd.google-apps.folder'||config.removed.includes(file.id))continue;
+   if(file.mimeType!=='application/vnd.google-apps.folder')continue;
+   liveFolderIds.add(file.id);
    if(!merged.has(file.id))merged.set(file.id,{name:file.name,folder:file.id});
   }
+  const removedBefore=config.removed.length;
+  config.removed=config.removed.filter(id=>!liveFolderIds.has(id));
+  if(config.removed.length!==removedBefore)persist();
   homeMachines=[...merged.values()];paintHomeFolders();
   const status=document.getElementById('folderSyncStatus');if(status)status.textContent='Carpetas actualizadas ✓';
  }catch(error){
