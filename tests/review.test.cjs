@@ -34,7 +34,7 @@ test('Apps Script folder names cannot terminate embedded script',()=>{
 });
 test('all inline JavaScript and modules parse',()=>{
  const {spawnSync}=require('node:child_process');
- const paths=['index.html','progressive-pdf.js','apps-script/Biblioteca.html','prueba-conexion-biblioteca.html','apps-script/Code.gs','push-notifications.js','firebase-messaging-sw.js','firebase-config.js','push-config.js','functions/index.js'];
+ const paths=['index.html','progressive-pdf.js','apps-script/Biblioteca.html','prueba-conexion-biblioteca.html','apps-script/Code.gs','push-notifications.js','app-updates.js','firebase-messaging-sw.js','firebase-config.js','push-config.js','functions/index.js'];
  for(const path of paths){const text=fs.readFileSync(path,'utf8');const codes=path.endsWith('.html')?[...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]):[text];for(let code of codes){code=code.replace(/<\?!=.*?\?>/g,'"test"');const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:code,encoding:'utf8'});assert.equal(result.status,0,path+': '+result.stderr);}}
 });
 test('notes finish saving after leaving the screen without touching a missing status',async()=>{
@@ -79,3 +79,17 @@ test('common messages preserve failed drafts and save photos atomically apart fr
  assert.equal(writes.length,2);assert.equal(writes[0].data.photoCount,1);assert.equal(writes[0].data.text,'');assert(!('dataUrl' in writes[0].data));assert.equal(writes[1].ref,'commonMessages/id/photos/0');assert.equal(input.value,'');
 });
 
+
+test('update checker shows its status and lets the user retry manually',()=>{
+ const updater=fs.readFileSync('app-updates.js','utf8');
+ assert.match(updater,/id = 'appUpdateStatus'/);
+ assert.match(updater,/id = 'checkAppUpdate'/);
+ assert.match(updater,/No pude consultar el canal estable/);
+ assert.match(updater,/Actualización disponible/);
+});
+test('each deployment renders a new service worker cache version',()=>{
+ const worker=fs.readFileSync('firebase-messaging-sw.js','utf8');
+ const workflow=fs.readFileSync('.github/workflows/publicar-taller.yml','utf8');
+ assert.match(worker,/TALLER_BUILD_VERSION = '__TALLER_BUILD_VERSION__'/);
+ assert.match(workflow,/sed "s\/__TALLER_BUILD_VERSION__\//);
+});
