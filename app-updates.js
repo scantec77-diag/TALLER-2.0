@@ -21,11 +21,33 @@ const versionBadge = (() => {
   header.appendChild(badge);
   return badge;
 })();
+const updateStatus = (() => {
+  const header = document.querySelector('header .header-brand');
+  if (!header) return null;
+  const controls = document.createElement('div');
+  controls.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0';
+  const status = document.createElement('span');
+  status.id = 'appUpdateStatus';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.style.cssText = 'font-size:.78rem;color:#b7c6d7';
+  status.textContent = 'Comprobando canal estable…';
+  const button = document.createElement('button');
+  button.id = 'checkAppUpdate';
+  button.type = 'button';
+  button.textContent = 'Comprobar actualización';
+  button.style.cssText = 'background:#294563;color:#fff;border:1px solid #507091;border-radius:7px;padding:5px 8px;font:inherit;font-size:.78rem;cursor:pointer';
+  controls.append(status, button);
+  header.appendChild(controls);
+  return {status, button};
+})();
+let checking = false;
 
 function showUpdate(version) {
   if (versionBadge) versionBadge.textContent = 'Actualización disponible: ' + BUILD_VERSION + ' → ' + version;
   if (message) message.textContent = 'Actualización disponible: ' + BUILD_VERSION + ' → ' + version + ' en el canal estable.';
   if (notice) notice.hidden = false;
+  if (updateStatus?.status) updateStatus.status.textContent = 'Actualización disponible: ' + version;
 }
 
 async function installOrApplyUpdate() {
@@ -53,34 +75,62 @@ async function installOrApplyUpdate() {
       return;
     }
     location.reload();
-  } catch (_) {
-    location.reload();
+  } catch (error) {
+    if (updateStatus?.status) updateStatus.status.textContent = 'No se pudo aplicar la actualización: ' + (error?.message || 'error de conexión') + '. Tocá Comprobar actualización para reintentar.';
+    applying = false;
+    if (applyButton) { applyButton.disabled = false; applyButton.textContent = 'Actualizar ahora'; }
   }
 }
 
 async function checkForUpdate(force = false) {
   const now = Date.now();
   if (!force && now - lastCheck < 60_000) return;
+  if (checking) return;
   lastCheck = now;
+  checking = true;
+  if (updateStatus?.status) updateStatus.status.textContent = 'Comprobando canal estable…';
+  if (updateStatus?.button) updateStatus.button.disabled = true;
   try {
     const url = new URL(CHANNEL_URL);
     url.searchParams.set('check', String(now));
-    const response = await fetch(url, {cache: 'no-store'});
-    if (!response.ok) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    let response;
+    try { response = await fetch(url, {cache: 'no-store', signal: controller.signal}); }
+    finally { clearTimeout(timeout); }
+    if (!response.ok) {
+      if (updateStatus?.status) updateStatus.status.textContent = 'No pude consultar el canal estable (HTTP ' + response.status + '). Tocá Comprobar actualización para reintentar.';
+      return;
+    }
     const channel = await response.json();
-    if (channel.channel !== 'stable' || !channel.version || channel.version === BUILD_VERSION) return;
+    if (channel.channel !== 'stable' || !channel.version) {
+      if (updateStatus?.status) updateStatus.status.textContent = 'El canal estable no devolvió una versión válida. Tocá Comprobar actualización para reintentar.';
+      return;
+    }
+    if (channel.version === BUILD_VERSION) {
+      if (updateStatus?.status) updateStatus.status.textContent = 'Aplicación actualizada ✓';
+      return;
+    }
     showUpdate(channel.version);
-    if ('serviceWorker' in navigator) {
-      registration ||= await navigator.serviceWorker.register('./firebase-messaging-sw.js');
-      await registration.update().catch(() => {});
-      if (registration.waiting) showUpdate(channel.version);
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      try {
+        registration ||= await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+        await registration.update();
+      } catch (_) {
+        if (updateStatus?.status) updateStatus.status.textContent = 'Hay una actualización disponible. No pude comprobar el service worker; tocá Actualizar ahora.';
+      }
     }
   } catch (error) {
+    if (updateStatus?.status) updateStatus.status.textContent = 'No pude consultar el canal estable. Revisá la conexión y tocá Comprobar actualización para reintentar.';
     console.info('No se pudo consultar el canal de actualizaciones de Taller.', error);
+  } finally {
+    checking = false;
+    if (updateStatus?.button) updateStatus.button.disabled = false;
   }
 }
 
 applyButton?.addEventListener('click', installOrApplyUpdate);
+updateStatus?.button.addEventListener('click', () => checkForUpdate(true));
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./firebase-messaging-sw.js')
     .then(value => { registration = value; return checkForUpdate(true); })
