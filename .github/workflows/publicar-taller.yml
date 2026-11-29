@@ -47,11 +47,11 @@ jobs:
 
           cp launcher.html _site/index.html
           sed -E "s/const TALLER_BUILD_VERSION = '[^']*';/const TALLER_BUILD_VERSION = '${BUILD_VERSION}';/" firebase-messaging-sw.js > _site/firebase-messaging-sw.js
-          cp assets/. _site/assets/ 2>/dev/null || cp -R assets/. _site/assets/
+          cp -R assets/. _site/assets/
 
           RELEASE_VERSIONS="$(jq -r 'keys[]' RELEASE_HISTORY.json)"
-          if ! printf '%s\\n' "$RELEASE_VERSIONS" | grep -qx "$APP_DISPLAY_VERSION"; then
-            RELEASE_VERSIONS="$(printf '%s\\n%s' "$RELEASE_VERSIONS" "$APP_DISPLAY_VERSION")"
+          if ! printf '%s\n' "$RELEASE_VERSIONS" | grep -qx "$APP_DISPLAY_VERSION"; then
+            RELEASE_VERSIONS="$(printf '%s\n%s' "$RELEASE_VERSIONS" "$APP_DISPLAY_VERSION")"
           fi
           while IFS= read -r RELEASE_VERSION; do
             [ -n "$RELEASE_VERSION" ] || continue
@@ -83,7 +83,6 @@ jobs:
           cat > _site/updates/stable.json <<EOF
           {"channel":"stable","version":"${BUILD_VERSION}","displayVersion":"${APP_DISPLAY_VERSION}","commit":"${GITHUB_SHA}","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","url":"https://scantec77-diag.github.io/TALLER-2.0/"}
           EOF
-          cp -R assets/. _site/assets/
           touch _site/.nojekyll
           test -f _site/index.html
           test -f _site/updates/stable.json
