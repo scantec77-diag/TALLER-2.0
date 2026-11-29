@@ -139,9 +139,11 @@ function installLibraryActions(){
   if(!libraryHasUser())return;
   const sync=document.getElementById('folderSyncStatus');if(!sync||document.getElementById('libraryHomeActions'))return;
   const box=document.createElement('div');box.id='libraryHomeActions';box.className='library-actions';
-  const folders=document.createElement('button');folders.type='button';folders.className='settings';folders.textContent='📁 Carpetas';folders.onclick=manageFoldersForAuthorizedUsers;
+  if(!libraryIsAdmin()){
+   const folders=document.createElement('button');folders.type='button';folders.className='settings';folders.textContent='📁 Carpetas';folders.onclick=manageFoldersForAuthorizedUsers;box.append(folders);
+  }
   const trash=document.createElement('button');trash.type='button';trash.className='settings';trash.textContent='🗑 Papelera';trash.onclick=openSharedTrash;
-  sync.before(box);box.append(folders,trash);
+  sync.before(box);box.append(trash);
  }
  setInterval(addHomeActions,1000);addHomeActions();
 }
