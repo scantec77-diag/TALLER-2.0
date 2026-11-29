@@ -1,5 +1,7 @@
 import './library-actions.js';
 const BUILD_VERSION = document.documentElement.dataset.appVersion || 'source';
+// Las builds antiguas no tenían versión visible: se reconocen como la 12.
+const DISPLAY_VERSION = document.documentElement.dataset.appDisplayVersion || '12';
 const CHANNEL_URL = new URL('./updates/stable.json', document.baseURI);
 const notice = document.getElementById('appUpdateNotice');
 const message = document.getElementById('appUpdateMessage');
@@ -17,7 +19,7 @@ const versionBadge = (() => {
   badge.setAttribute('role', 'status');
   badge.setAttribute('aria-live', 'polite');
   badge.style.cssText = 'display:block;margin:4px 0 0;white-space:normal;overflow-wrap:anywhere';
-  badge.textContent = 'Versión actual: ' + BUILD_VERSION;
+  badge.textContent = 'Versión actual: ' + DISPLAY_VERSION;
   header.appendChild(badge);
   return badge;
 })();
@@ -43,11 +45,12 @@ const updateStatus = (() => {
 })();
 let checking = false;
 
-function showUpdate(version) {
-  if (versionBadge) versionBadge.textContent = 'Actualización disponible: ' + BUILD_VERSION + ' → ' + version;
-  if (message) message.textContent = 'Actualización disponible: ' + BUILD_VERSION + ' → ' + version + ' en el canal estable.';
+function showUpdate(version, displayVersion) {
+  const label = displayVersion || version;
+  if (versionBadge) versionBadge.textContent = 'Versión actual: ' + DISPLAY_VERSION;
+  if (message) message.textContent = 'Versión ' + label + ' disponible. Tocá «Actualizar ahora» cuando quieras instalarla.';
   if (notice) notice.hidden = false;
-  if (updateStatus?.status) updateStatus.status.textContent = 'Actualización disponible: ' + version;
+  if (updateStatus?.status) updateStatus.status.textContent = 'Actualización disponible: versión ' + label;
 }
 
 async function installOrApplyUpdate() {
@@ -108,10 +111,10 @@ async function checkForUpdate(force = false) {
       return;
     }
     if (channel.version === BUILD_VERSION) {
-      if (updateStatus?.status) updateStatus.status.textContent = 'Aplicación actualizada ✓';
+      if (updateStatus?.status) updateStatus.status.textContent = 'Versión ' + DISPLAY_VERSION + ' · Aplicación actualizada ✓';
       return;
     }
-    showUpdate(channel.version);
+    showUpdate(channel.version, channel.displayVersion);
     if ('serviceWorker' in navigator && window.isSecureContext) {
       try {
         registration ||= await navigator.serviceWorker.register('./firebase-messaging-sw.js');
