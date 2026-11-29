@@ -112,11 +112,11 @@ async function moveFile(file){
       path.appendChild(crumb);
     });
   }
-  async function loadFolders(){
+  async function loadFolders(preloaded){
     const current=trail[trail.length-1];
     statusLine.textContent='Cargando subcarpetas de '+current.name+'…';list.replaceChildren();confirm.disabled=true;
     try{
-      const result=await gs('listarSubcarpetasDestino',librarySession,current.id);
+      const result=preloaded||await gs('listarSubcarpetasDestino',librarySession,current.id);
       if(version!==operation||!dlg.isConnected||trail[trail.length-1]?.id!==current.id)return;
       paintPath();
       const here=document.createElement('button');here.type='button';here.className='move-choose';
@@ -140,7 +140,7 @@ async function moveFile(file){
   const initial=await gs('listarSubcarpetasDestino',librarySession,'').catch(error=>{statusLine.textContent='No se pudieron cargar los destinos: '+errorString(error);return null});
   if(!initial||version!==operation||!dlg.isConnected)return;
   trail=[{id:initial.parent.id,name:initial.parent.name||'Biblioteca'}];
-  await loadFolders();
+  await loadFolders(initial);
   confirm.onclick=async()=>{
     if(!destination)return;
     confirm.disabled=true;cancel.disabled=true;statusLine.textContent='Moviendo archivo…';
