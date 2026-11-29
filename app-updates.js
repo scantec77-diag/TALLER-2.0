@@ -93,7 +93,11 @@ async function checkForUpdate(force = false) {
   try {
     const url = new URL(CHANNEL_URL);
     url.searchParams.set('check', String(now));
-    const response = await fetch(url, {cache: 'no-store'});
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    let response;
+    try { response = await fetch(url, {cache: 'no-store', signal: controller.signal}); }
+    finally { clearTimeout(timeout); }
     if (!response.ok) {
       if (updateStatus?.status) updateStatus.status.textContent = 'No pude consultar el canal estable (HTTP ' + response.status + '). Tocá Comprobar actualización para reintentar.';
       return;
