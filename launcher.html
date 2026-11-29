@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#142337"><title>Taller 2.0</title>
+<style>body{margin:0;background:#0d1726;color:#edf3fa;font:16px system-ui,Arial;display:grid;min-height:100vh;place-items:center}main{padding:24px;text-align:center}p{color:#b7c6d7}</style></head>
+<body><main><strong>Taller 2.0</strong><p id="status">Abriendo tu versión guardada…</p></main>
+<script>
+(async()=>{
+  const root=new URL('/TALLER-2.0/',location.origin);
+  const key='taller20_installed_release';
+  const knownBuilds={
+    'main-174725618ede9efd0795cde9dd369ffea34c7e2b':'13',
+    'main-d96776a30b727f54c129b023a3295cd088747a53':'14'
+  };
+  const valid=v=>/^\\d+$/.test(String(v||''));
+  let installed=localStorage.getItem(key);
+  if(!valid(installed)){
+    installed='';
+    try{
+      const names=await caches.keys();
+      for(const name of names){
+        if(!name.startsWith('taller20-shell-')) continue;
+        const build=name.slice('taller20-shell-'.length);
+        if(knownBuilds[build]) installed=knownBuilds[build];
+      }
+    }catch(_){}
+    if(!valid(installed)){
+      try{
+        const response=await fetch(new URL('updates/stable.json',root),{cache:'no-store'});
+        const channel=await response.json();
+        if(channel.channel==='stable'&&valid(channel.displayVersion)) installed=String(channel.displayVersion);
+      }catch(_){}
+    }
+    if(!valid(installed)) installed='14';
+    localStorage.setItem(key,installed);
+  }
+  const target=new URL('releases/v'+installed+'/index.html',root);
+  target.hash=location.hash;
+  location.replace(target.href);
+})();
+</script></body></html>
