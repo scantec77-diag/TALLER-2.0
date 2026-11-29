@@ -386,6 +386,18 @@ function eliminarDefinitivamente(session,fileId){
   try{PropertiesService.getScriptProperties().deleteProperty('library_trash_'+file.id)}catch(_){}
   return {id:file.id,name:file.name,deleted:true};
 }
+function listarSubcarpetasDestino(session,parentFolderId){
+  validSession_(session);
+  const parent=String(parentFolderId||LIBRARY_ROOT_);
+  const info=allowedFile_(parent,true);
+  const q="'"+parent+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
+  const params={q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,orderBy:'name',supportsAllDrives:true,includeItemsFromAllDrives:true};
+  const query=Object.keys(params).map(key=>encodeURIComponent(key)+'='+encodeURIComponent(params[key])).join('&');
+  const response=driveApi_('files?'+query);
+  if(response.getResponseCode()!==200)throwDriveError_(response,'listar las carpetas destino');
+  const data=JSON.parse(response.getContentText());
+  return {parent:{id:info.id,name:info.name||'Biblioteca'},folders:(data.files||[]).map(folder=>({id:folder.id,name:folder.name}))};
+}
 function listarCarpetasDestino(session){
   validSession_(session);allowedFile_(LIBRARY_ROOT_,true);
   const results=[],queue=[{id:LIBRARY_ROOT_,path:''}],seen={};
@@ -437,8 +449,63 @@ function bloqueArchivo(session,fileId,start){
 }
 
 
-// Vista PDF de documentos nativos de Google sin enviar al usuario a Drive.
+// Vista PDF para documentos nativos de Google y archivos Word, sin abrir Drive aparte.
 function exportarDocumentoPDF(session,fileId){
+  validSession_(session);
+  const file=allowedFile_(fileId,false);
+  const tipos={
+    'application/vnd.google-apps.document':true,
+    'application/vnd.google-apps.spreadsheet':true,
+    'application/vnd.google-apps.presentation':true
+  };
+  if(tipos[file.mimeType]){
+    const response=driveApi_('files/'+encodeURIComponent(fileId)+'/export?mimeType='+encodeURIComponent('application/pdf'));
+    if(response.getResponseCode()!==200)throw Error('No se pudo generar el PDF ('+response.getResponseCode()+').');
+    const data=response.getContent();
+    if(data.length>7*1024*1024)throw Error('El documento supera el tamaño admitido para conversión directa.');
+    return {name:file.name+'.pdf',mimeType:'application/pdf',size:data.length,base64:Utilities.base64Encode(data)};
+  }
+  const wordTypes={
+    'application/msword':true,
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':true
+  };
+  const lowerName=String(file.name||'').toLowerCase();
+  const isDoc=wordTypes[file.mimeType]||/\.doc$/.test(lowerName);
+  const isDocx=file.mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||/\.docx$/.test(lowerName);
+  if(!isDoc&&!isDocx)throw Error('No se admite exportar este formato como PDF.');
+  const fileSize=Number(file.size)||0;
+  if(fileSize<=0||fileSize>15*1024*1024)throw Error('El documento Word debe pesar menos de 15 MB para abrirlo en el lector.');
+  const source=driveApi_('files/'+encodeURIComponent(fileId)+'?alt=media&supportsAllDrives=true');
+  if(source.getResponseCode()!==200)throw Error('No se pudo leer el documento Word ('+source.getResponseCode()+').');
+  const boundary='taller_word_'+Utilities.getUuid().replace(/-/g,'');
+  const metadata=JSON.stringify({name:'Vista temporal Taller '+file.id,mimeType:'application/vnd.google-apps.document'});
+  const sourceMime=isDocx?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/msword';
+  const prefix=Utilities.newBlob('--'+boundary+'\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n'+metadata+'\\r\\n--'+boundary+'\\r\\nContent-Type: '+sourceMime+'\\r\\n\\r\\n').getBytes();
+  const suffix=Utilities.newBlob('\\r\\n--'+boundary+'--').getBytes();
+  const payload=prefix.concat(source.getContent()).concat(suffix);
+  let temporaryId='';
+  try{
+    const uploaded=UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{
+      method:'post',contentType:'multipart/related; boundary='+boundary,payload:payload,
+      headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true
+    });
+    if(uploaded.getResponseCode()<200||uploaded.getResponseCode()>=300)
+      throw Error('Google Drive no pudo convertir el archivo Word ('+uploaded.getResponseCode()+').');
+    temporaryId=JSON.parse(uploaded.getContentText()).id||'';
+    if(!temporaryId)throw Error('Google Drive no devolvió el documento convertido.');
+    const converted=driveApi_('files/'+encodeURIComponent(temporaryId)+'/export?mimeType='+encodeURIComponent('application/pdf'));
+    if(converted.getResponseCode()!==200)throw Error('No se pudo generar la vista PDF del documento Word ('+converted.getResponseCode()+').');
+    const data=converted.getContent();
+    if(data.length>7*1024*1024)throw Error('El PDF convertido supera el tamaño admitido para lectura.');
+    return {name:file.name+'.pdf',mimeType:'application/pdf',size:data.length,base64:Utilities.base64Encode(data)};
+  }finally{
+    if(temporaryId){
+      const removed=driveApi_('files/'+encodeURIComponent(temporaryId)+'?supportsAllDrives=true',{method:'delete'});
+      if(removed.getResponseCode()!==204&&removed.getResponseCode()!==200)
+        console.error('No se pudo eliminar el documento temporal de vista '+temporaryId+' ('+removed.getResponseCode()+').');
+    }
+  }
+}
   validSession_(session);
   const file=allowedFile_(fileId,false);
   const tipos={
