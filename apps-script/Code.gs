@@ -196,7 +196,7 @@ function autorizarEscrituraDrive(){
   }
 }
 function listarCarpetasAdministrables(session,parentId,pageToken){
-  requireAdminSession_(session);
+  validSession_(session);
   if(String(parentId||LIBRARY_ROOT_)!==LIBRARY_ROOT_)throw Error('La administración está limitada a la carpeta principal de la biblioteca.');
   allowedFile_(LIBRARY_ROOT_,true);
   const q="'"+LIBRARY_ROOT_+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
