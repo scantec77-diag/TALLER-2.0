@@ -84,14 +84,16 @@ function decorateDriveFiles(){
  cards.forEach((card,index)=>{
   const file=visible[index];if(!file||card.parentElement?.classList.contains('library-row'))return;
   const row=document.createElement('div');row.className='library-row';
-  const move=document.createElement('button');move.type='button';move.className='settings';move.textContent='Mover';move.setAttribute('aria-label','Mover '+file.name);
-  move.onclick=()=>openMoveDialog(file);
   const folder=file.mimeType==='application/vnd.google-apps.folder';
+  if(!folder){
+   const move=document.createElement('button');move.type='button';move.className='settings';move.textContent='Mover';move.setAttribute('aria-label','Mover '+file.name);
+   move.onclick=()=>openMoveDialog(file);row.append(move);
+  }
   const remove=document.createElement('button');remove.type='button';remove.className='settings';remove.textContent=folder?'Eliminar carpeta':'Enviar a papelera';
   remove.setAttribute('aria-label',remove.textContent+' '+file.name);
   if(folder&&(!libraryIsAdmin()||app().driveTrail[app().driveTrail.length-1]?.id!==app().config.root))return;
   remove.onclick=async()=>{if(!window.confirm(folder?'¿Mover la carpeta «'+file.name+'» y su contenido a la papelera de Drive?':'¿Enviar «'+file.name+'» a la papelera compartida?'))return;remove.disabled=true;try{await app().libraryServer.request(folder?'eliminarCarpeta':'eliminarArchivo',folder?[file.id]:[file.id]);app().browseDriveFolder()}catch(e){remove.disabled=false;alert('No se pudo enviar a la papelera: '+(e.message||e))}};
-  card.replaceWith(row);row.append(card,move,remove);
+  card.replaceWith(row);row.prepend(card);row.append(remove);
  });
 }
 function manageFoldersForAuthorizedUsers(){
@@ -137,6 +139,7 @@ function installLibraryActions(){
  libraryActionsInstalled=true;
  const originalPaintDriveFiles=app().getPaintDriveFiles();
  app().setPaintDriveFiles(function(){originalPaintDriveFiles();decorateDriveFiles()});
+ document.getElementById('driveSearch')?.addEventListener('input',decorateDriveFiles);
  const originalHome=app().getHome();
  const wrappedHome=function(...args){originalHome(...args);setTimeout(addHomeActions,0)};
  app().setHome(wrappedHome);
