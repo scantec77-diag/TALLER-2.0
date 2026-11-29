@@ -449,7 +449,7 @@ function bloqueArchivo(session,fileId,start){
 
 
 // Vista PDF para documentos nativos de Google y archivos Word, sin abrir Drive aparte.
-function exportarDocumentoPDF(session,fileId){
+function exportarDocumentoPDF(session,fileId,wordFormat){
   validSession_(session);
   const file=allowedFile_(fileId,false);
   const tipos={
@@ -467,7 +467,11 @@ function exportarDocumentoPDF(session,fileId){
   const lowerName=String(file.name||'').toLowerCase();
   const isDoc=file.mimeType==='application/msword'||/\.doc$/.test(lowerName);
   const isDocx=file.mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||/\.docx$/.test(lowerName);
-  if(!isDoc&&!isDocx)throw Error('No se admite exportar este formato como PDF.');
+  if(!isDoc&&!isDocx)throw Error('No se admite exportar este formato como Word o PDF.');
+  const exportWord=wordFormat==='docx';
+  if(wordFormat&&!exportWord)throw Error('Formato de salida Word no admitido.');
+  if(exportWord&&!isDoc)throw Error('Solo los documentos DOC antiguos necesitan conversión a Word.');
+  const outputMime=exportWord?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/pdf';
   const fileSize=Number(file.size)||0;
   if(fileSize<=0||fileSize>50*1024*1024)throw Error('El documento Word debe pesar menos de 50 MB para abrirlo en el lector.');
   const source=driveApi_('files/'+encodeURIComponent(fileId)+'?alt=media&supportsAllDrives=true');
@@ -493,11 +497,12 @@ function exportarDocumentoPDF(session,fileId){
       throw Error('Google Drive no pudo convertir el archivo Word ('+uploaded.getResponseCode()+').');
     temporaryId=JSON.parse(uploaded.getContentText()).id||'';
     if(!temporaryId)throw Error('Google Drive no devolvió el documento convertido.');
-    const converted=driveApi_('files/'+encodeURIComponent(temporaryId)+'/export?mimeType='+encodeURIComponent('application/pdf'));
-    if(converted.getResponseCode()!==200)throw Error('No se pudo generar la vista PDF del documento Word ('+converted.getResponseCode()+').');
+    const converted=driveApi_('files/'+encodeURIComponent(temporaryId)+'/export?mimeType='+encodeURIComponent(outputMime));
+    if(converted.getResponseCode()!==200)throw Error('No se pudo generar la vista Word del documento ('+converted.getResponseCode()+').');
     const data=converted.getContent();
-    if(data.length>7*1024*1024)throw Error('El PDF convertido supera el tamaño admitido para lectura.');
-    return {name:file.name+'.pdf',mimeType:'application/pdf',size:data.length,base64:Utilities.base64Encode(data)};
+    const maxOutput=exportWord?50*1024*1024:7*1024*1024;
+    if(data.length>maxOutput)throw Error('El documento convertido supera el tamaño admitido para lectura.');
+    return {name:file.name+(exportWord?'.docx':'.pdf'),mimeType:outputMime,size:data.length,base64:Utilities.base64Encode(data)};
   }finally{
     if(temporaryId){
       const removed=driveApi_('files/'+encodeURIComponent(temporaryId)+'?supportsAllDrives=true',{method:'delete'});
