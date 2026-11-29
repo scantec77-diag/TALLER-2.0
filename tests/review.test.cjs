@@ -85,6 +85,8 @@ test('update checker shows its status and lets the user retry manually',()=>{
  assert.match(updater,/id = 'appUpdateStatus'/);
  assert.match(updater,/id = 'checkAppUpdate'/);
  assert.match(updater,/No pude consultar el canal estable/);
+ assert.match(updater,/new AbortController\(\)/);
+ assert.match(updater,/no respondió en 8 segundos/);
  assert.match(updater,/Actualización disponible/);
 });
 test('each deployment renders a new service worker cache version',()=>{
