@@ -470,7 +470,7 @@ function exportarDocumentoPDF(session,fileId){
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document':true
   };
   const lowerName=String(file.name||'').toLowerCase();
-  const isDoc=wordTypes[file.mimeType]||/\.doc$/.test(lowerName);
+  const isDoc=file.mimeType==='application/msword'||/\.doc$/.test(lowerName);
   const isDocx=file.mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||/\.docx$/.test(lowerName);
   if(!isDoc&&!isDocx)throw Error('No se admite exportar este formato como PDF.');
   const fileSize=Number(file.size)||0;
@@ -480,8 +480,8 @@ function exportarDocumentoPDF(session,fileId){
   const boundary='taller_word_'+Utilities.getUuid().replace(/-/g,'');
   const metadata=JSON.stringify({name:'Vista temporal Taller '+file.id,mimeType:'application/vnd.google-apps.document'});
   const sourceMime=isDocx?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/msword';
-  const prefix=Utilities.newBlob('--'+boundary+'\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n'+metadata+'\\r\\n--'+boundary+'\\r\\nContent-Type: '+sourceMime+'\\r\\n\\r\\n').getBytes();
-  const suffix=Utilities.newBlob('\\r\\n--'+boundary+'--').getBytes();
+  const prefix=Utilities.newBlob('--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+metadata+'\r\n--'+boundary+'\r\nContent-Type: '+sourceMime+'\r\n\r\n').getBytes();
+  const suffix=Utilities.newBlob('\r\n--'+boundary+'--').getBytes();
   const payload=prefix.concat(source.getContent()).concat(suffix);
   let temporaryId='';
   try{
@@ -505,21 +505,6 @@ function exportarDocumentoPDF(session,fileId){
         console.error('No se pudo eliminar el documento temporal de vista '+temporaryId+' ('+removed.getResponseCode()+').');
     }
   }
-}
-  validSession_(session);
-  const file=allowedFile_(fileId,false);
-  const tipos={
-    'application/vnd.google-apps.document':true,
-    'application/vnd.google-apps.spreadsheet':true,
-    'application/vnd.google-apps.presentation':true
-  };
-  if(!tipos[file.mimeType])throw Error('No se admite exportar este formato como PDF.');
-  const url='files/'+encodeURIComponent(fileId)+'/export?mimeType='+encodeURIComponent('application/pdf');
-  const response=driveApi_(url);
-  if(response.getResponseCode()!==200)throw Error('No se pudo generar el PDF ('+response.getResponseCode()+').');
-  const data=response.getContent();
-  if(data.length>7*1024*1024)throw Error('El documento supera el tamaño admitido para conversión directa.');
-  return {name:file.name+'.pdf',mimeType:'application/pdf',size:data.length,base64:Utilities.base64Encode(data)};
 }
 
 // Todas las operaciones de lectura verifican sesión y pertenencia a la biblioteca.
