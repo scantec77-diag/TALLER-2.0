@@ -43,7 +43,7 @@ jobs:
           sed -E "s/const TALLER_BUILD_VERSION = '[^']*';/const TALLER_BUILD_VERSION = '${BUILD_VERSION}';/" firebase-messaging-sw.js > _site/firebase-messaging-sw.js
           cp firebase-config.js push-config.js push-notifications.js app-updates.js manual-content-search.js manual-ocr.js library-server.js progressive-pdf.js taller-ia.js taller-ia.css _site/
           cat > _site/updates/stable.json <<EOF
-          {"channel":"stable","version":"${BUILD_VERSION}","commit":"${GITHUB_SHA}","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","url":"https://scantec77-diag.github.io/TALLER-2.0/"}
+          {"channel":"stable","version":"${BUILD_VERSION}","displayVersion":"${APP_DISPLAY_VERSION}","commit":"${GITHUB_SHA}","updatedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","url":"https://scantec77-diag.github.io/TALLER-2.0/"}
           EOF
           cp -R assets/. _site/assets/
           touch _site/.nojekyll
