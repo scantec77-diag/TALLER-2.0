@@ -228,7 +228,7 @@ function listarCarpeta(session,folderId,pageToken){
           nextPageToken:d.nextPageToken||''};
 }
 function crearCarpeta(session,parentId,name){
-  requireAdminSession_(session);
+  validSession_(session);
   const parent=String(parentId||LIBRARY_ROOT_);
   if(parent!==LIBRARY_ROOT_)throw Error('Solo se pueden crear carpetas dentro de la biblioteca principal.');
   const folderName=normalizedFolderName_(name);
@@ -242,7 +242,7 @@ function crearCarpeta(session,parentId,name){
   return JSON.parse(created.getContentText());
 }
 function renombrarCarpeta(session,folderId,name){
-  requireAdminSession_(session);
+  validSession_(session);
   const folder=manageableRootFolder_(folderId),folderName=normalizedFolderName_(name);
   if(rootFolderDuplicate_(folderName,folder.id))throw Error('Ya existe otra carpeta con ese nombre en la lista principal.');
   const response=driveApi_('files/'+encodeURIComponent(folder.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents'),{
@@ -260,6 +260,29 @@ function eliminarCarpeta(session,folderId){
   if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'mover la carpeta a la papelera');
   const result=JSON.parse(response.getContentText());
   return {id:result.id,name:result.name,trashed:result.trashed===true};
+}
+function moverArchivo(session,fileId,destinationFolderId){
+  // Los tres roles activos pueden mover archivos dentro de la biblioteca.
+  validSession_(session);
+  const file=allowedFile_(String(fileId||''),false);
+  if(file.mimeType==='application/vnd.google-apps.folder')
+    throw Error('Esta acción mueve archivos, no carpetas.');
+  const destination=allowedFile_(String(destinationFolderId||''),true);
+  const parents=file.parents||[];
+  if(parents.includes(destination.id))
+    return {id:file.id,name:file.name,mimeType:file.mimeType,parents:parents,webViewLink:file.webViewLink||'',moved:false};
+  if(!parents.length)throw Error('El archivo no tiene una carpeta de origen válida.');
+  const query='addParents='+encodeURIComponent(destination.id)+
+    '&removeParents='+encodeURIComponent(parents.join(','))+
+    '&supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,webViewLink');
+  const response=driveApi_('files/'+encodeURIComponent(file.id)+'?'+query,{
+    method:'patch',contentType:'application/json',payload:JSON.stringify({})
+  });
+  if(response.getResponseCode()<200||response.getResponseCode()>=300)
+    throwDriveError_(response,'mover el archivo');
+  const result=JSON.parse(response.getContentText());
+  return {id:result.id,name:result.name,mimeType:result.mimeType,parents:result.parents||[],
+    webViewLink:result.webViewLink||'',moved:true};
 }
 function infoArchivo(session,fileId){
   validSession_(session);
