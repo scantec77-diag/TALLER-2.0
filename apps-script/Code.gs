@@ -218,7 +218,6 @@ function listarCarpeta(session,folderId,pageToken){
     'q='+encodeURIComponent(q),
     'fields='+encodeURIComponent('nextPageToken,files(id,name,mimeType,size,webViewLink)'),
     'pageSize=1000',
-    'orderBy='+encodeURIComponent('folder,name'),
     'supportsAllDrives=true','includeItemsFromAllDrives=true'
   ].join('&');
   if(pageToken)params+='&pageToken='+encodeURIComponent(String(pageToken));
@@ -391,7 +390,7 @@ function listarSubcarpetasDestino(session,parentFolderId){
   const parent=String(parentFolderId||LIBRARY_ROOT_);
   const info=allowedFile_(parent,true);
   const q="'"+parent+"' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder'";
-  const params={q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,orderBy:'name',supportsAllDrives:true,includeItemsFromAllDrives:true};
+  const params={q:q,fields:'nextPageToken,files(id,name)',pageSize:1000,supportsAllDrives:true,includeItemsFromAllDrives:true};
   const query=Object.keys(params).map(key=>encodeURIComponent(key)+'='+encodeURIComponent(params[key])).join('&');
   const response=driveApi_('files?'+query);
   if(response.getResponseCode()!==200)throwDriveError_(response,'listar las carpetas destino');
