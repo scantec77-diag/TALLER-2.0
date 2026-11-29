@@ -2,7 +2,7 @@
 const CHANNEL = 'taller-library-v1';
 const googleFrameOrigin = origin => /^https:\/\/(?:[a-z0-9-]+\.)?googleusercontent\.com$/.test(origin) || origin === 'https://script.google.com';
 
-export function createLibraryServer({url, getIdToken, timeoutMs = 45000}) {
+export function createLibraryServer({url, getIdToken, timeoutMs = 12000}) {
   let frame, remote, remoteOrigin, nonce, connecting, ready, sequence = 0, generation = 0;
   const pending = new Map();
   function close() {
@@ -43,7 +43,7 @@ export function createLibraryServer({url, getIdToken, timeoutMs = 45000}) {
       }
       let currentReady;
       const loaded = new Promise((resolve, reject) => { ready = currentReady = {resolve, reject}; });
-      const timer = setTimeout(() => currentReady.reject(Error('No se pudo conectar la biblioteca. Volvé a intentar con Reconectar.')), timeoutMs);
+      const timer = setTimeout(() => currentReady.reject(Error('El puente de la biblioteca no respondió en 12 segundos. Revisá la conexión y tocá Reconectar y volver a leer.')), timeoutMs);
       document.body.appendChild(form); form.submit(); form.remove();
       try { await loaded; } finally { clearTimeout(timer); if (ready === currentReady) ready = null; }
     })();
