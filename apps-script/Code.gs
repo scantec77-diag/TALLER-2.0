@@ -500,7 +500,7 @@ function exportarDocumentoPDF(session,fileId,wordFormat){
     const converted=driveApi_('files/'+encodeURIComponent(temporaryId)+'/export?mimeType='+encodeURIComponent(outputMime));
     if(converted.getResponseCode()!==200)throw Error('No se pudo generar la vista Word del documento ('+converted.getResponseCode()+').');
     const data=converted.getContent();
-    const maxOutput=exportWord?50*1024*1024:7*1024*1024;
+    const maxOutput=7*1024*1024;
     if(data.length>maxOutput)throw Error('El documento convertido supera el tamaño admitido para lectura.');
     return {name:file.name+(exportWord?'.docx':'.pdf'),mimeType:outputMime,size:data.length,base64:Utilities.base64Encode(data)};
   }finally{
