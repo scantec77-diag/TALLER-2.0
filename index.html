@@ -939,23 +939,25 @@ function paintDriveFiles(){
     if(next){next.disabled=listing.page>=pages-1;next.onclick=()=>{listing.page++;paintDriveFiles();window.scrollTo({top:0,behavior:'smooth'})}}
   }
 }
-async function listDriveFolderPage(id,pageToken){
-  if(useServerLibrary()){
-    const result=await libraryServer.request('listarCarpeta',[id,pageToken]);
-    return {files:result.files||[],nextPageToken:result.nextPageToken||''};
-  }
+async function listDriveFolderPage(id,pageToken,onConnected){
   const q="'"+id+"' in parents and trashed = false";
   const search=new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType,webViewLink,size)',pageSize:'1000',orderBy:'folder,name'});
   if(pageToken)search.set('pageToken',pageToken);
-  const response=await driveRequest('https://www.googleapis.com/drive/v3/files?'+search);
-  const data=await response.json();
-  return {files:data.files||[],nextPageToken:data.nextPageToken||''};
+  const requestUrl='https://www.googleapis.com/drive/v3/files?'+search;
+  if(useServerLibrary()){
+    await libraryServer.connect();
+    onConnected?.();
+    const response=await libraryServer.fetch(requestUrl);
+    return await response.json();
+  }
+  const response=await driveRequest(requestUrl);
+  return await response.json();
 }
-async function requestDriveFolderPage(id,pageToken){
+async function requestDriveFolderPage(id,pageToken,onConnected){
   let timer;
   try{
     return await Promise.race([
-      listDriveFolderPage(id,pageToken),
+      listDriveFolderPage(id,pageToken,onConnected),
       new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('La biblioteca no respondió en 20 segundos.')),20000)})
     ]);
   }finally{clearTimeout(timer)}
@@ -975,10 +977,18 @@ async function browseDriveFolder(){
     '<label>Buscar en esta carpeta<input id="driveSearch" type="search" placeholder="Nombre del archivo o manual…"></label>'+
     '<p id="driveCount" role="status">Leyendo carpeta…</p>'+
     '<div id="driveItems"></div><div id="drivePages"></div>'+
-    '<p id="driveStatus" role="status" aria-live="polite">Conectando con la biblioteca…</p>';
+    '<p id="driveStatus" role="status" aria-live="polite">Conectando con la biblioteca…</p>'+
+    '<button id="retryDriveRead" type="button" class="settings" hidden>Reconectar y volver a leer</button>';
   bindTrailButtons();
   document.getElementById('driveSearch').addEventListener('input',paintDriveFiles);
+  const retryButton=document.getElementById('retryDriveRead');
+  retryButton.addEventListener('click',()=>{libraryServer.close();browseDriveFolder()});
   paintDriveFiles();
+  let progressLabel='Conectando con la biblioteca…',phaseSince=Date.now();
+  const progressTimer=setInterval(()=>{
+    const status=document.getElementById('driveStatus');
+    if(status)status.textContent=progressLabel+' ('+Math.floor((Date.now()-phaseSince)/1000)+' s)';
+  },1000);
   let pageToken='',pageCount=0;
   const seenTokens=new Set();
   try{
@@ -987,16 +997,15 @@ async function browseDriveFolder(){
       if(seenTokens.has(tokenKey))throw Error('Drive repitió una página. Tocá Reconectar e intentá de nuevo.');
       seenTokens.add(tokenKey);
       if(++pageCount>50)throw Error('La carpeta supera el límite de 50.000 elementos por lectura.');
-      const status=document.getElementById('driveStatus');
-      if(status)status.textContent=pageCount===1?'Conectando con la biblioteca…':'Cargando página '+pageCount+'…';
+      progressLabel=pageCount===1?'Conectando con la biblioteca…':'Cargando página '+pageCount+'…';
+      phaseSince=Date.now();
       let data;
-      try{data=await requestDriveFolderPage(id,pageToken)}
+      try{data=await requestDriveFolderPage(id,pageToken,()=>{progressLabel='Conexión lista; solicitando archivos…';phaseSince=Date.now()})}
       catch(error){
         if(!/no respondió|tardó demasiado/i.test(error.message||''))throw error;
         if(useServerLibrary())libraryServer.close();
-        const status=document.getElementById('driveStatus');
-        if(status)status.textContent='La primera conexión demoró. Reconectando una vez…';
-        data=await requestDriveFolderPage(id,pageToken);
+        progressLabel='La primera conexión demoró. Reconectando una vez…';phaseSince=Date.now();
+        data=await requestDriveFolderPage(id,pageToken,()=>{progressLabel='Conexión lista; solicitando archivos…';phaseSince=Date.now()});
       }
       if(version!==driveListVersion||driveTrail[driveTrail.length-1]?.id!==id||!document.getElementById('driveItems'))return;
       if(!visitLogged){visitLogged=true;recordLibraryVisit('folder',id,current.name,driveTrail.map(x=>x.name).join(' / '));}
@@ -1009,6 +1018,7 @@ async function browseDriveFolder(){
     if(status)status.textContent=driveListing.files.length
       ?'Lectura completa: '+driveListing.files.length+' elementos.'
       :'La carpeta está vacía o no contiene archivos visibles.';
+    retryButton.hidden=true;
   }catch(e){
     if(version!==driveListVersion)return;
     driveListing.loading=false;
@@ -1016,8 +1026,10 @@ async function browseDriveFolder(){
     if(e.message==='AUTH_NEEDED')return connectDriveScreen();
     const status=document.getElementById('driveStatus');
     if(status)status.textContent='No se pudieron leer los archivos: '+(e.message||'Error desconocido')+
-      '. Se conservaron '+driveListing.files.length+' elementos. Tocá Reconectar para volver a intentar.';
+      '. Se conservaron '+driveListing.files.length+' elementos.';
+    retryButton.hidden=false;
   }finally{
+    clearInterval(progressTimer);
     if(version===driveListVersion&&driveListing){driveListing.loading=false;paintDriveFiles()}
   }
 }
