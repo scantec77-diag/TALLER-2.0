@@ -84,28 +84,17 @@ import { showManualContentSearch } from './manual-content-search.js?v=20261103';
 import { findOcrPages, indexScannedManuals } from './manual-ocr.js?v=20261103';
 import { showPushSettings, refreshPushRegistration, forgetPushRegistration } from './push-notifications.js';
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
-const driveApp=initializeApp(firebaseConfig,'taller20-drive-reader'),driveAuth=getAuth(driveApp);
-const DEFAULT_DRIVE_EMAIL='manuales.taller.exolgan@gmail.com';
 // El servidor valida la sesión personal y conserva la autorización de lectura de manuales.
 const LIBRARY_SERVICE_URL='https://script.google.com/macros/s/AKfycbzJ62vcLNUG9LU9r3zc6lMz83XRXAk1acrAYsx69JC-rJbsteEDBmOjBZpj-2UEyh4/exec';
 const DIRECT_LIB_DEFAULT=false;
 const DIRECT_LIB_FLAG='taller20_direct_library_test';
 const useDirectLibrary=()=>true;
 const useServerLibrary=()=>true;
-let activeUser=null,isAdmin=false,driveAccessToken=null,driveTokenExpiry=0,driveTrail=[],currentMachineIndex=null,pdfObjectUrl=null,driveOwnerEmail=DEFAULT_DRIVE_EMAIL;
+let activeUser=null,isAdmin=false,driveAccessToken=null,driveTokenExpiry=0,driveTrail=[],currentMachineIndex=null,pdfObjectUrl=null;
 const libraryServer=createLibraryServer({url:LIBRARY_SERVICE_URL,getIdToken:async()=>{
   if(!activeUser||auth.currentUser?.uid!==activeUser.uid)throw Error('Volvé a ingresar a Taller con tu cuenta personal.');
   return auth.currentUser.getIdToken();
 }});
-// La cuenta de origen se fija en el código. El correo no otorga permisos de Drive.
-async function rememberDriveEmail(email){
-  if(String(email||'').trim().toLowerCase()!==DEFAULT_DRIVE_EMAIL){
-    throw Error('La cuenta de manuales autorizada no coincide con la configurada en Taller 2.0.');
-  }
-  driveOwnerEmail=DEFAULT_DRIVE_EMAIL;
-}
-
-const driveProvider=new GoogleAuthProvider();driveProvider.addScope('https://www.googleapis.com/auth/drive.readonly');
 const googleProvider=new GoogleAuthProvider();
 const authBox=document.createElement('section');authBox.id='authBox';authBox.setAttribute('aria-live','polite');authBox.textContent='Comprobando tu sesión...';document.querySelector('main').prepend(authBox);
 const errors={
@@ -399,7 +388,7 @@ onAuthStateChanged(auth,async user=>{
   accountMenu.open=false;accountMenu.hidden=true;accountMenu.style.display='none';
   weatherStop();
   clearCommonNotifications();
-  libraryServer.close();activeUser=null;isAdmin=false;driveAccessToken=null;driveTokenExpiry=0;driveOwnerEmail=DEFAULT_DRIVE_EMAIL;
+  libraryServer.close();activeUser=null;isAdmin=false;
   if(!user){forgetAccessSession();loginScreen();return}
   document.getElementById('view').innerHTML='';
   authBox.textContent='Cargando tu espacio...';
@@ -424,7 +413,6 @@ onAuthStateChanged(auth,async user=>{
       if(snapshot.exists()&&accessDenied(snapshot.data()))endRevokedAccess(user,snapshot.data().status).catch(()=>{});
     },error=>console.warn('No se pudo comprobar el estado de acceso:',error.code));
     // Se usa la biblioteca fija, sin heredar vínculos antiguos de este dispositivo.
-    driveOwnerEmail=DEFAULT_DRIVE_EMAIL;
     if(auth.currentUser?.uid!==user.uid)return;
     isAdmin=!!role&&role.exists()&&role.data().role==='admin';
     authBox.innerHTML='<div class="greeting-weather-row"><section id="weatherCard" class="weather-card" aria-label="Clima actual según ubicación"><div class="weather-eyebrow">📍 Clima actual</div><div id="weatherLocation" class="weather-place">Buscando ubicación…</div><div class="weather-reading"><span id="weatherSymbol" aria-hidden="true">🌤️</span><strong id="weatherTemperature">--°</strong></div><div id="weatherDescription" class="weather-description">Solicitando ubicación…</div><button type="button" id="weatherRetry" class="weather-retry" hidden>Reintentar</button><small class="weather-credit">Fuente: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></small></section><p id="userWelcome" class="welcome-line"></p></div>';
@@ -471,7 +459,7 @@ config.machines=config.machines.map(m=>{
 config.machines=config.machines.filter((m,i,all)=>all.findIndex(x=>x.folder===m.folder)===i);
 for(const m of DRIVE_MACHINES){if(!config.removed.includes(m.folder)&&!config.machines.some(x=>x.folder===m.folder))config.machines.push(m)}persist();const view=document.getElementById('view');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function folderId(value){const m=String(value).match(/\/folders\/([\w-]+)/);return m?m[1]:String(value).trim()}function folderUrl(id){const url='https://drive.google.com/drive/folders/'+encodeURIComponent(id);const email=driveOwnerEmail||activeUser?.email;return email?url+'?authuser='+encodeURIComponent(email):url}
+function folderId(value){const m=String(value).match(/\/folders\/([\w-]+)/);return m?m[1]:String(value).trim()}function folderUrl(id){return 'https://drive.google.com/drive/folders/'+encodeURIComponent(id)}
 const NOTES_KEY="taller20_notas_v1";async function notes(){if(!activeUser)return;const noteUser=activeUser.uid;const noteRef=doc(db,'users',activeUser.uid,'notes','personal');let value='';try{const snap=await getDoc(noteRef);value=snap.exists()?snap.data().content||'':''}catch(e){alert('No se pudieron cargar tus notas');return}if(activeUser?.uid!==noteUser)return;view.innerHTML='<button class="back" onclick="home()">← Volver</button><h2>📝 Mi espacio</h2><p>Tu bloc de notas personal. Se guarda en tu cuenta privada.</p><textarea id="myNotes" placeholder="Anotá tareas, observaciones, recordatorios..." style="width:100%;min-height:320px;resize:vertical;padding:14px;border-radius:10px;background:#122237;color:white;border:1px solid #526a84;font:inherit"></textarea><p id="noteStatus">Los cambios se guardan automáticamente.</p>';const el=document.getElementById("myNotes"),noteStatus=document.getElementById("noteStatus");el.value=value;el.addEventListener("input",()=>{clearTimeout(window.noteTimer);window.noteTimer=setTimeout(async()=>{if(activeUser?.uid!==noteUser)return;try{await setDoc(noteRef,{content:el.value,updatedAt:new Date().toISOString()});noteStatus.textContent="Guardado en tu espacio privado ✓"}catch(e){noteStatus.textContent="Error al guardar; revisá tu conexión"}},650)})}
 
 let stopCommonNotifications=null;
@@ -833,26 +821,13 @@ async function reconnectManuals(){
 }
 async function authorizeDriveAccount(){
   if(!activeUser||!auth.currentUser||activeUser.uid!==auth.currentUser.uid)throw Error('La sesión de Taller cambió. Volvé a ingresar.');
-  if(useServerLibrary())return libraryServer.connect(true);
-  const email=DEFAULT_DRIVE_EMAIL;
-  driveProvider.setCustomParameters({login_hint:email,prompt:''});
-  const candidate=driveAuth.currentUser;
-  const sameAccount=candidate?.email?.toLowerCase()===email;
-  const result=sameAccount?await reauthenticateWithPopup(candidate,driveProvider):await signInWithPopup(driveAuth,driveProvider);
-  const selected=result.user?.email?.trim().toLowerCase();
-  if(!selected)throw Error('Google no informó qué cuenta autorizó el acceso.');
-  if(selected!==email)throw Error('Google autorizó una cuenta diferente. Para acceder a los manuales, Google debe autorizar la cuenta preconfigurada.');
-  const credential=GoogleAuthProvider.credentialFromResult(result);
-  if(!credential?.accessToken)throw Error('Google no entregó permiso para leer Drive.');
-  await rememberDriveEmail(selected);
-  driveAccessToken=credential.accessToken;
-  driveTokenExpiry=Date.now()+45*60*1000;
+  return libraryServer.connect(true);
 }
 function bindConnectionButton(onSuccess){
   const btn=document.getElementById('connectDrive');
   const status=document.getElementById('driveStatus');
   btn.onclick=async()=>{
-    btn.disabled=true;if(status)status.textContent=driveOwnerEmail?'Reconectando con la cuenta asociada...':'Validando la cuenta de Drive...';
+    btn.disabled=true;if(status)status.textContent='Reconectando con la biblioteca...';
     try{await authorizeDriveAccount();onSuccess()}
     catch(e){if(status)status.textContent=errors[e?.code]||e.message||'No se pudo conectar Drive';btn.disabled=false}
   };
@@ -903,7 +878,7 @@ function driveFileLink(file){
   if(file.mimeType==='application/vnd.google-apps.folder')return folderUrl(file.id);
   const id=encodeURIComponent(file.id);
   const base='https://drive.google.com/file/d/'+id+'/view';
-  return base+'?authuser='+encodeURIComponent(driveOwnerEmail||activeUser?.email||'');
+  return base;
 }
 function paintDriveFiles(){
   const listing=driveListing,el=document.getElementById('driveItems');
