@@ -465,10 +465,6 @@ function exportarDocumentoPDF(session,fileId){
     if(data.length>7*1024*1024)throw Error('El documento supera el tamaño admitido para conversión directa.');
     return {name:file.name+'.pdf',mimeType:'application/pdf',size:data.length,base64:Utilities.base64Encode(data)};
   }
-  const wordTypes={
-    'application/msword':true,
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':true
-  };
   const lowerName=String(file.name||'').toLowerCase();
   const isDoc=file.mimeType==='application/msword'||/\.doc$/.test(lowerName);
   const isDocx=file.mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||/\.docx$/.test(lowerName);
@@ -477,16 +473,21 @@ function exportarDocumentoPDF(session,fileId){
   if(fileSize<=0||fileSize>15*1024*1024)throw Error('El documento Word debe pesar menos de 15 MB para abrirlo en el lector.');
   const source=driveApi_('files/'+encodeURIComponent(fileId)+'?alt=media&supportsAllDrives=true');
   if(source.getResponseCode()!==200)throw Error('No se pudo leer el documento Word ('+source.getResponseCode()+').');
-  const boundary='taller_word_'+Utilities.getUuid().replace(/-/g,'');
-  const metadata=JSON.stringify({name:'Vista temporal Taller '+file.id,mimeType:'application/vnd.google-apps.document'});
   const sourceMime=isDocx?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/msword';
-  const prefix=Utilities.newBlob('--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+metadata+'\r\n--'+boundary+'\r\nContent-Type: '+sourceMime+'\r\n\r\n').getBytes();
-  const suffix=Utilities.newBlob('\r\n--'+boundary+'--').getBytes();
-  const payload=prefix.concat(source.getContent()).concat(suffix);
   let temporaryId='';
   try{
-    const uploaded=UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{
-      method:'post',contentType:'multipart/related; boundary='+boundary,payload:payload,
+    const init=UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id',{
+      method:'post',contentType:'application/json; charset=UTF-8',
+      payload:JSON.stringify({name:'Vista temporal Taller '+file.id,mimeType:'application/vnd.google-apps.document'}),
+      headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken(),'X-Upload-Content-Type':sourceMime,'X-Upload-Content-Length':String(fileSize)},
+      muteHttpExceptions:true
+    });
+    if(init.getResponseCode()<200||init.getResponseCode()>=300)
+      throw Error('Google Drive no pudo preparar la conversión Word ('+init.getResponseCode()+').');
+    const headers=init.getAllHeaders(),uploadUrl=headers.Location||headers.location;
+    if(!uploadUrl)throw Error('Google Drive no devolvió la dirección temporal de conversión.');
+    const uploaded=UrlFetchApp.fetch(uploadUrl,{
+      method:'put',contentType:sourceMime,payload:source.getContent(),
       headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true
     });
     if(uploaded.getResponseCode()<200||uploaded.getResponseCode()>=300)
