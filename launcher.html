@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#142337"><title>Taller 2.0</title>
 <style>body{margin:0;background:#0d1726;color:#edf3fa;font:16px system-ui,Arial;display:grid;min-height:100vh;place-items:center}main{padding:24px;text-align:center}p{color:#b7c6d7}</style></head>
-<body><main><strong>Taller 2.0</strong><p id="status">Abriendo tu versión guardada…</p></main>
+<body><main><strong>Taller 2.0</strong><p>Abriendo tu versión guardada…</p></main>
 <script>
 (async()=>{
   const root=new URL('/TALLER-2.0/',location.origin);
@@ -10,7 +10,10 @@
     'main-174725618ede9efd0795cde9dd369ffea34c7e2b':'13',
     'main-d96776a30b727f54c129b023a3295cd088747a53':'14'
   };
-  const valid=v=>/^\\d+$/.test(String(v||''));
+  const valid=value=>{
+    const text=String(value||'');
+    return text.length>0&&[...text].every(character=>character>='0'&&character<='9');
+  };
   let installed=localStorage.getItem(key);
   if(!valid(installed)){
     installed='';
@@ -18,8 +21,8 @@
       const names=await caches.keys();
       for(const name of names){
         if(!name.startsWith('taller20-shell-')) continue;
-        const build=name.slice('taller20-shell-'.length);
-        if(knownBuilds[build]) installed=knownBuilds[build];
+        const version=knownBuilds[name.slice('taller20-shell-'.length)];
+        if(version&&Number(version)>Number(installed||0)) installed=version;
       }
     }catch(_){}
     if(!valid(installed)){
