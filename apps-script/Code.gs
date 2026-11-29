@@ -470,7 +470,7 @@ function exportarDocumentoPDF(session,fileId){
   const isDocx=file.mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'||/\.docx$/.test(lowerName);
   if(!isDoc&&!isDocx)throw Error('No se admite exportar este formato como PDF.');
   const fileSize=Number(file.size)||0;
-  if(fileSize<=0||fileSize>15*1024*1024)throw Error('El documento Word debe pesar menos de 15 MB para abrirlo en el lector.');
+  if(fileSize<=0||fileSize>50*1024*1024)throw Error('El documento Word debe pesar menos de 50 MB para abrirlo en el lector.');
   const source=driveApi_('files/'+encodeURIComponent(fileId)+'?alt=media&supportsAllDrives=true');
   if(source.getResponseCode()!==200)throw Error('No se pudo leer el documento Word ('+source.getResponseCode()+').');
   const sourceMime=isDocx?'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'application/msword';
