@@ -121,7 +121,7 @@ async function checkForUpdate(force = false) {
       }
     }
   } catch (error) {
-    if (updateStatus?.status) updateStatus.status.textContent = 'No pude consultar el canal estable. Revisá la conexión y tocá Comprobar actualización para reintentar.';
+    if (updateStatus?.status) updateStatus.status.textContent = error?.name === 'AbortError' ? 'El canal estable no respondió en 8 segundos. Revisá la conexión y tocá Comprobar actualización para reintentar.' : 'No pude consultar el canal estable. Revisá la conexión y tocá Comprobar actualización para reintentar.';
     console.info('No se pudo consultar el canal de actualizaciones de Taller.', error);
   } finally {
     checking = false;
