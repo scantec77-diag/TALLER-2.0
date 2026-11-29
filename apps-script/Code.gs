@@ -348,7 +348,7 @@ function listarPapelera(session,pageToken){
     const event=trashEvent_(file.id);
     files.push({id:file.id,name:file.name,mimeType:file.mimeType,size:Number(file.size)||0,
       trashedTime:file.trashedTime||'',parentPath:location.path,webViewLink:file.webViewLink||'',
-      deletedBy:event?.actorUid||'',deletedAt:event?.at||file.trashedTime||file.modifiedTime||''});
+      deletedBy:event?.actor||'',deletedAt:event?.at||file.trashedTime||file.modifiedTime||''});
   }
   return {files:files,nextPageToken:data.nextPageToken||''};
 }
