@@ -21,6 +21,10 @@ button:disabled{opacity:.45}input{font:inherit;width:100%;background:#122237;col
 #status{min-height:22px}
 .toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0}
 a{color:#a8d6ff}#results{max-width:100%}
+.word-document{max-width:900px;margin:14px auto;padding:clamp(14px,4vw,34px);background:#fff;color:#18212b;border-radius:8px;line-height:1.55;overflow-wrap:anywhere}
+.word-document img{max-width:100%;height:auto}.word-document table{width:100%;border-collapse:collapse;margin:1em 0}
+.word-document td,.word-document th{border:1px solid #aeb8c4;padding:6px;vertical-align:top}
+.word-document pre{white-space:pre-wrap}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head><body>
@@ -47,6 +51,55 @@ function gs(name,...args){return new Promise((resolve,reject)=>{
   google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args)
 })}
 function errorString(e){return e?.message||String(e)||'Error desconocido'}
+let mammothLoadPromise=null;
+function loadMammoth(){
+  if(window.mammoth?.convertToHtml)return Promise.resolve(window.mammoth);
+  if(mammothLoadPromise)return mammothLoadPromise;
+  mammothLoadPromise=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const timeout=setTimeout(()=>reject(Error('Mammoth no respondió al iniciar.')),12000);
+    script.src='https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.13.0/mammoth.browser.min.js';
+    script.onload=()=>{clearTimeout(timeout);window.mammoth?.convertToHtml?resolve(window.mammoth):reject(Error('No se pudo iniciar el lector Word.'))};
+    script.onerror=()=>{clearTimeout(timeout);reject(Error('No se pudo descargar el lector Word.'))};
+    document.head.appendChild(script);
+  }).catch(error=>{mammothLoadPromise=null;throw error});
+  return mammothLoadPromise;
+}
+const WORD_TAGS=new Set(['p','h1','h2','h3','h4','h5','h6','ul','ol','li','table','thead','tbody','tfoot','tr','td','th','a','strong','em','b','i','u','s','br','hr','blockquote','pre','code','img','sup','sub']);
+function appendSafeWordNode(parent,node){
+  if(node.nodeType===Node.TEXT_NODE){parent.appendChild(document.createTextNode(node.nodeValue||''));return}
+  if(node.nodeType!==Node.ELEMENT_NODE)return;
+  const tag=node.tagName.toLowerCase();
+  if(!WORD_TAGS.has(tag)){for(const child of node.childNodes)appendSafeWordNode(parent,child);return}
+  const element=document.createElement(tag);
+  if(tag==='a'){
+    try{const url=new URL(node.getAttribute('href')||'',location.href);if(['https:','http:','mailto:'].includes(url.protocol)){element.href=url.href;element.target='_blank';element.rel='noopener noreferrer'}}catch(_){}
+  }
+  if(tag==='img'){
+    const src=node.getAttribute('src')||'';
+    if(!/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src))return;
+    element.src=src;element.alt=node.getAttribute('alt')||'';
+  }
+  for(const child of node.childNodes)appendSafeWordNode(element,child);
+  parent.appendChild(element);
+}
+async function renderDocx(file,version,panel,actions){
+  const result=await downloadData(file,version);
+  if(version!==operation)return;
+  pdfObjectUrl=URL.createObjectURL(result.blob);
+  const anchor=link(pdfObjectUrl,'⬇ Descargar Word original');anchor.download=result.meta.name;actions.append(' · ',anchor);
+  status('Preparando el lector Word…');
+  const mammoth=await loadMammoth();
+  if(version!==operation)return;
+  const converted=await mammoth.convertToHtml({arrayBuffer:await result.blob.arrayBuffer()});
+  if(version!==operation)return;
+  const parsed=new DOMParser().parseFromString(converted.value||'','text/html');
+  const article=document.createElement('article');article.className='word-document';
+  for(const child of parsed.body.childNodes)appendSafeWordNode(article,child);
+  if(!article.textContent.trim()&&!article.querySelector('img'))throw Error('El Word no contiene texto o imágenes que se puedan mostrar.');
+  panel.append(article);
+  status('Word listo ✓ · documento completo en lectura continua.');
+}
 function showTrail(){
   const wrap=$('path');wrap.replaceChildren();
   trail.forEach((entry,i)=>{
@@ -201,11 +254,22 @@ async function openFile(file){
   const actions=document.createElement('p');panel.append(actions);
   const native=file.mimeType.startsWith('application/vnd.google-apps.');
   const word=/\.docx?$/i.test(file.name)||['application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.mimeType);
+  const docx=/\.docx$/i.test(file.name)||file.mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  let conversionTimer=null;
   try{
+    if(docx){
+      try{await renderDocx(file,version,panel,actions);return}catch(error){if(version!==operation)return;status('No se pudo leer Word directamente; probando conversión compatible…')}
+    }
     let result;
     if(native||word){
-      if(word)status('Convirtiendo el documento Word para lectura…');
+      if(word){
+        const startedAt=Date.now();
+        status('Convirtiendo documento Word…');
+        conversionTimer=setInterval(()=>{if(version===operation)status('Convirtiendo documento Word… '+Math.floor((Date.now()-startedAt)/1000)+' s')},1000);
+      }
       const exp=await gs('exportarDocumentoPDF',librarySession,file.id);
+      if(conversionTimer){clearInterval(conversionTimer);conversionTimer=null}
+
       const raw=atob(exp.base64),bytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
       result={meta:{name:exp.name,mimeType:'application/pdf'},blob:new Blob([bytes],{type:'application/pdf'})};
@@ -277,6 +341,7 @@ async function openFile(file){
     status('PDF cargado ✓ · '+pdf.numPages+' páginas. Desplazate para leerlo.');
 
   }catch(e){if(version===operation)status('No se pudo abrir el archivo: '+errorString(e)+'. Volvé a la biblioteca para elegir otro documento.')}
+  finally{if(conversionTimer)clearInterval(conversionTimer)}
 }
 $('search').addEventListener('input',paintFiles);
 
