@@ -168,6 +168,8 @@ async function moveFile(file){
   async function loadFolders(preloaded){
     const current=trail[trail.length-1];
     statusLine.textContent='Cargando subcarpetas de '+current.name+'…';list.replaceChildren();confirm.disabled=true;
+    const loadStartedAt=Date.now();
+    const loadTimer=setInterval(()=>{if(version===operation&&dlg.isConnected)statusLine.textContent='Cargando subcarpetas de '+current.name+'… '+Math.floor((Date.now()-loadStartedAt)/1000)+' s'},1000);
     try{
       const result=preloaded||await gs('listarSubcarpetasDestino',librarySession,current.id);
       if(version!==operation||!dlg.isConnected||trail[trail.length-1]?.id!==current.id)return;
@@ -187,10 +189,16 @@ async function moveFile(file){
         open.onclick=()=>{trail.push({id:folder.id,name:folder.name});destination=null;confirm.disabled=true;loadFolders()};
         row.append(choose,open);list.appendChild(row);
       }
+      folders.sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
       statusLine.textContent=folders.length+' subcarpetas cargadas en '+current.name+'.';
     }catch(error){if(version===operation)statusLine.textContent='No se pudieron cargar los destinos: '+errorString(error)}
+    finally{clearInterval(loadTimer)}
   }
+  statusLine.textContent='Cargando carpetas destino…';
+  const initialStartedAt=Date.now();
+  const initialTimer=setInterval(()=>{if(version===operation&&dlg.isConnected)statusLine.textContent='Cargando carpetas destino… '+Math.floor((Date.now()-initialStartedAt)/1000)+' s'},1000);
   const initial=await gs('listarSubcarpetasDestino',librarySession,'').catch(error=>{statusLine.textContent='No se pudieron cargar los destinos: '+errorString(error);return null});
+  clearInterval(initialTimer);
   if(!initial||version!==operation||!dlg.isConnected)return;
   trail=[{id:initial.parent.id,name:initial.parent.name||'Biblioteca'}];
   await loadFolders(initial);
@@ -208,6 +216,8 @@ async function browse(){
   const version=++operation,folder=trail[trail.length-1];files=[];busy=true;page=0;search='';
   releasePdf();$('preview').replaceChildren();$('controls').hidden=false;$('search').value='';
   showTrail();paintFiles();status('Leyendo '+folder.name+'…');
+  const loadStartedAt=Date.now();
+  const loadTimer=setInterval(()=>{if(version===operation)status('Leyendo '+folder.name+'… '+Math.floor((Date.now()-loadStartedAt)/1000)+' s')},1000);
   let next='';
   try{
     do{
