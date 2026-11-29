@@ -88,7 +88,7 @@ function decorateDriveFiles(){
   const folder=file.mimeType==='application/vnd.google-apps.folder';
   const remove=document.createElement('button');remove.type='button';remove.className='settings';remove.textContent=folder?'Eliminar carpeta':'Enviar a papelera';
   remove.setAttribute('aria-label',remove.textContent+' '+file.name);
-  if(folder&&!libraryIsAdmin())return;
+  if(folder&&(!libraryIsAdmin()||driveTrail[driveTrail.length-1]?.id!==config.root))return;
   remove.onclick=async()=>{if(!window.confirm(folder?'¿Mover la carpeta «'+file.name+'» y su contenido a la papelera de Drive?':'¿Enviar «'+file.name+'» a la papelera compartida?'))return;remove.disabled=true;try{await libraryServer.request(folder?'eliminarCarpeta':'eliminarArchivo',folder?[file.id]:[file.id]);browseDriveFolder()}catch(e){remove.disabled=false;alert('No se pudo enviar a la papelera: '+(e.message||e))}};
   card.replaceWith(row);row.append(card,move,remove);
  });
