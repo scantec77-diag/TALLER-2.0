@@ -29,16 +29,17 @@ function doPost(e){
     t.folderJson=JSON.stringify(folder);
     t.folderNameJson=JSON.stringify(info.name||'Biblioteca').replace(/</g,'\\u003c');
     const output=t.evaluate().setTitle('Taller 2.0 · Biblioteca');
-    return params.mode==='bridge'?output.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL):output;
+    return params.mode==='bridge'||params.mode==='embedded'?output.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL):output;
   }catch(err){
     if(e?.parameter?.mode==='bridge'&&/^[0-9a-f-]{36}$/.test(String(e.parameter.bridgeNonce||''))){
       const message={channel:'taller-library-v1',nonce:e.parameter.bridgeNonce,type:'ready',error:'Tu cuenta de Taller no tiene acceso a la biblioteca o la sesión venció. Volvé a ingresar con tu cuenta personal.'};
       return HtmlService.createHtmlOutput('<script>window.top.postMessage('+JSON.stringify(message).replace(/</g,'\\u003c')+',"https://scantec77-diag.github.io")</script>').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
     }
-    return HtmlService.createHtmlOutput('<h3>Acceso a la biblioteca no autorizado</h3>'+
+    const denied=HtmlService.createHtmlOutput('<h3>Acceso a la biblioteca no autorizado</h3>'+
       '<p>Volvé a Taller 2.0 para iniciar sesión o pedir permiso de acceso.</p>'+
-      '<p><a href="https://scantec77-diag.github.io/TALLER-2.0/">Volver a Taller 2.0</a></p>')
+      '<p><a target="_top" href="https://scantec77-diag.github.io/TALLER-2.0/">Volver a Taller 2.0</a></p>')
       .setTitle('Taller 2.0 · Permiso requerido');
+    return e?.parameter?.mode==='embedded'?denied.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL):denied;
   }
 }
 function validSession_(session){
