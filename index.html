@@ -771,17 +771,19 @@ async function openDirectLibrary(m){
   if(!activeUser||auth.currentUser?.uid!==activeUser.uid)throw Error('La sesión cambió. Volvé a ingresar.');
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(LIBRARY_SERVICE_URL))
     throw Error('El servicio seguro de la biblioteca todavía no está configurado.');
-  view.innerHTML='<button type="button" class="back" onclick="home()">← Volver</button>'+
-    '<h2>📚 '+esc(m.name)+'</h2><p id="driveStatus" role="status">Abriendo la biblioteca técnica…</p>';
+  view.innerHTML='<button type="button" class="back" onclick="home()">← Volver a Taller</button>'+
+    '<h2>📚 '+esc(m.name)+'</h2><p id="driveStatus" role="status">Abriendo el lector dentro de Taller…</p>'+
+    '<iframe id="libraryReader" name="tallerLibraryReader" title="Lector de archivos de Taller" '+
+    'style="display:block;width:100%;height:calc(100vh - 230px);min-height:65vh;border:1px solid #405c7a;border-radius:12px;background:#0d1726"></iframe>';
   const user=activeUser,screen=document.getElementById('driveStatus');
   const idToken=await user.getIdToken();
   if(activeUser?.uid!==user.uid||!screen?.isConnected)return;
   await recordLibraryVisit('folder',m.folder,m.name,m.name);
   if(activeUser?.uid!==user.uid||!screen?.isConnected)return;
   const form=document.createElement('form');
-  form.method='POST';form.action=LIBRARY_SERVICE_URL;form.target='_self';
+  form.method='POST';form.action=LIBRARY_SERVICE_URL;form.target='tallerLibraryReader';
   // El token viaja una sola vez en el cuerpo HTTPS. No se coloca en enlaces ni contraseñas de la APK.
-  for(const [key,val] of Object.entries({idToken,folderId:m.folder})){
+  for(const [key,val] of Object.entries({idToken,folderId:m.folder,mode:'embedded'})){
     const input=document.createElement('input');input.type='hidden';
     input.name=key;input.value=val;form.append(input);
   }
