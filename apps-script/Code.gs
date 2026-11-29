@@ -252,13 +252,14 @@ function renombrarCarpeta(session,folderId,name){
   return JSON.parse(response.getContentText());
 }
 function eliminarCarpeta(session,folderId){
-  requireAdminSession_(session);
+  const identity=requireAdminSession_(session);
   const folder=manageableRootFolder_(folderId);
   const response=driveApi_('files/'+encodeURIComponent(folder.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,trashed'),{
     method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:true})
   });
   if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'mover la carpeta a la papelera');
   const result=JSON.parse(response.getContentText());
+  recordTrashEvent_(result,actorLabel_(session,identity.uid),'trashed');
   return {id:result.id,name:result.name,trashed:result.trashed===true};
 }
 function moverArchivo(session,fileId,destinationFolderId){
@@ -313,10 +314,21 @@ function trashedInsideLibrary_(file,cache){
 function trashEvent_(id){
   try{return JSON.parse(PropertiesService.getScriptProperties().getProperty('library_trash_'+id)||'null')}catch(_){return null}
 }
-function recordTrashEvent_(file,uid,action){
+function actorLabel_(session,uid){
+  try{
+    const raw=CacheService.getScriptCache().get('library_'+session),identity=JSON.parse(raw||'{}');
+    const part=String(identity.token||'').split('.')[1];
+    if(part){
+      const payload=JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(part)).getDataAsString());
+      if(payload.email)return String(payload.email);
+    }
+  }catch(_){}
+  return String(uid||'Usuario');
+}
+function recordTrashEvent_(file,actor,action){
   try{
     const props=PropertiesService.getScriptProperties();
-    const record={id:file.id,name:file.name,action:action,actorUid:uid,at:new Date().toISOString()};
+    const record={id:file.id,name:file.name,action:action,actor:String(actor||'Usuario'),at:new Date().toISOString()};
     props.setProperty('library_trash_'+file.id,JSON.stringify(record));
   }catch(error){console.error('No se pudo guardar el registro de papelera para '+file.id+': '+error.message)}
 }
@@ -341,24 +353,24 @@ function listarPapelera(session,pageToken){
   return {files:files,nextPageToken:data.nextPageToken||''};
 }
 function eliminarArchivo(session,fileId){
-  const uid=validSession_(session);
+  const uid=validSession_(session),actor=actorLabel_(session,uid);
   const file=allowedFile_(String(fileId||''),false);
   if(file.mimeType==='application/vnd.google-apps.folder')throw Error('Las carpetas solo las puede eliminar el administrador.');
   const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,trashed,trashedTime'),{
     method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:true})
   });
   if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'enviar el archivo a la papelera');
-  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,uid,'trashed');
+  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,actor,'trashed');
   return {id:result.id,name:result.name,trashed:result.trashed===true};
 }
 function restaurarElemento(session,fileId){
-  const uid=validSession_(session),file=trashedMeta_(String(fileId||'')),location=trashedInsideLibrary_(file,{});
+  const uid=validSession_(session),actor=actorLabel_(session,uid),file=trashedMeta_(String(fileId||'')),location=trashedInsideLibrary_(file,{});
   if(!file.trashed||!location.inside)throw Error('El elemento no está en la papelera de la biblioteca.');
   const response=driveApi_('files/'+encodeURIComponent(file.id)+'?supportsAllDrives=true&fields='+encodeURIComponent('id,name,mimeType,parents,trashed'),{
     method:'patch',contentType:'application/json',payload:JSON.stringify({trashed:false})
   });
   if(response.getResponseCode()<200||response.getResponseCode()>=300)throwDriveError_(response,'restaurar el elemento');
-  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,uid,'restored');
+  const result=JSON.parse(response.getContentText());recordTrashEvent_(result,actor,'restored');
   return {id:result.id,name:result.name,trashed:false};
 }
 function eliminarDefinitivamente(session,fileId){
