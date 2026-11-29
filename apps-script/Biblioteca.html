@@ -182,6 +182,7 @@ async function moveFile(file){
       here.onclick=()=>{destination={id:current.id,name:trail.slice(1).map(x=>x.name).join(' / ')||current.name};confirm.disabled=false;statusLine.textContent='Destino seleccionado: '+destination.name};
       list.appendChild(here);
       const folders=result.folders||[];
+      folders.sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
       if(!folders.length){statusLine.textContent='No hay subcarpetas aquí. Elegí esta carpeta como destino.';return}
       for(const folder of folders){
         const row=document.createElement('div');row.className='move-folder-row';
@@ -192,7 +193,6 @@ async function moveFile(file){
         open.onclick=()=>{trail.push({id:folder.id,name:folder.name});destination=null;confirm.disabled=true;loadFolders()};
         row.append(choose,open);list.appendChild(row);
       }
-      folders.sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
       statusLine.textContent=folders.length+' subcarpetas cargadas en '+current.name+'.';
     }catch(error){if(version===operation)statusLine.textContent='No se pudieron cargar los destinos: '+errorString(error)}
     finally{clearInterval(loadTimer)}
@@ -232,7 +232,16 @@ async function browse(){
     }while(next);
     status('Carpeta lista ✓');
   }catch(e){if(version===operation)status('No se pudo leer la carpeta: '+errorString(e))}
-  finally{if(version===operation){busy=false;paintFiles()}}
+  finally{
+    clearInterval(loadTimer);
+    if(version===operation){
+      files.sort((a,b)=>{
+        const af=a.mimeType==='application/vnd.google-apps.folder',bf=b.mimeType==='application/vnd.google-apps.folder';
+        return af===bf?a.name.localeCompare(b.name,'es',{sensitivity:'base'}):af?-1:1;
+      });
+      busy=false;paintFiles();
+    }
+  }
 }
 function releasePdf(){
   if(pdfObserver){pdfObserver.disconnect();pdfObserver=null}
