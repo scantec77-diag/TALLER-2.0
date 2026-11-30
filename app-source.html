@@ -71,7 +71,51 @@
 .account-panel button{width:100%;text-align:left;background:#294563;border:0;border-radius:8px;color:#fff;padding:12px;cursor:pointer}
 header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 header .header-brand{min-width:0}
-.access-inactive-group{border-top:3px solid #e0a74b;margin-top:28px;padding-top:16px}.access-inactive-group>h3{color:#ffd28a}.access-person.access-blocked,.access-person.access-deleted{padding:14px;margin:12px 0;border:1px solid;border-left-width:5px;border-radius:9px}.access-person.access-blocked{background:#352a15;border-color:#e0a74b}.access-person.access-deleted{background:#381f2b;border-color:#e68ca8}</style><link rel="stylesheet" href="./taller-ia.css"><script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><link rel="icon" type="image/jpeg" href="./assets/taller-logo.jpg?v=20261022"><link rel="apple-touch-icon" href="./assets/taller-logo.jpg"></head><body><header><div class="header-brand"><h1 class="app-brand"><img class="app-logo" src="./assets/taller-logo.jpg?v=20261022" width="88" height="66" alt="Logo de Taller 2.0"> <span>Taller 2.0</span></h1><p>Biblioteca de máquinas y documentación técnica </p></div><details id="accountMenu" class="account-menu" hidden><summary aria-label="Mi cuenta" title="Mi cuenta">👤</summary><div class="account-panel"><strong>Mi cuenta</strong><small id="accountEmail"></small><button id="accountLogout" type="button">↪ Cerrar sesión</button></div></details></header><main><div id="appUpdateNotice" class="app-update-notice" role="status" aria-live="polite" hidden><p id="appUpdateMessage">Hay una actualización disponible.</p><button id="applyAppUpdate" type="button">Actualizar ahora</button></div><div id="view"></div></main>
+.access-inactive-group{border-top:3px solid #e0a74b;margin-top:28px;padding-top:16px}.access-inactive-group>h3{color:#ffd28a}.access-person.access-blocked,.access-person.access-deleted{padding:14px;margin:12px 0;border:1px solid;border-left-width:5px;border-radius:9px}.access-person.access-blocked{background:#352a15;border-color:#e0a74b}.access-person.access-deleted{background:#381f2b;border-color:#e68ca8}/* Accesos rediseñado */
+.access-page{max-width:1120px;margin:0 auto;padding:2px 0 30px}
+.access-hero{margin:18px 0 22px;padding:clamp(20px,4vw,32px);border:1px solid #36516d;border-radius:22px;background:radial-gradient(circle at 90% 10%,#32709055,transparent 35%),linear-gradient(135deg,#1d3952,#142438 68%);box-shadow:0 14px 35px #0003}
+.access-kicker{color:#8dd9dc;font-size:.78rem;font-weight:800;letter-spacing:.12em}
+.access-hero h2{margin:7px 0;font-size:clamp(1.7rem,4vw,2.25rem)}
+.access-hero p{max-width:680px;margin:8px 0 0;line-height:1.55}
+.access-page>.access-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 22px}
+.access-sum span{min-width:0;padding:14px 16px;border:1px solid #314c67;border-radius:15px;background:linear-gradient(145deg,#1b3047,#15263a);color:#bfd1e2;font-size:.88rem}
+.access-sum strong{display:block;margin-bottom:3px;color:#f2f8ff;font-size:1.45rem}
+.access-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.access-toolbar p{margin:0}
+.access-dashboard{display:grid;gap:22px}
+.access-dashboard>section>h3{margin:18px 0 12px}
+.access-dashboard>section:not(.access-inactive-group){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.access-dashboard>section:not(.access-inactive-group)>h3{grid-column:1/-1}
+.access-person{min-width:0;padding:18px;border:1px solid #36516d;border-radius:18px;background:linear-gradient(150deg,#1a3047,#122235);box-shadow:0 8px 22px #0002}
+.access-person-head{align-items:center}
+.access-person-head>div{min-width:0}
+.access-person-head strong{display:block;font-size:1.06rem}
+.access-email{display:block;overflow-wrap:anywhere;margin-top:3px;color:#b2c4d7}
+.access-state{padding:6px 10px;font-size:.8rem}
+.access-actions{display:block;margin:16px 0 10px}
+.access-permission-picker{min-width:0;margin:0;padding:12px;border:1px solid #3d5873;border-radius:14px;background:#101f30}
+.access-permission-picker legend{padding:0 6px;color:#d8e8f7;font-size:.88rem;font-weight:750}
+.access-permission-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.access-permission-options label{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:11px;border:1px solid #38536e;border-radius:12px;background:#1b3045;cursor:pointer}
+.access-permission-options label:has(input:checked){border-color:#54c9ba;background:#163a3a}
+.access-permission-options input{width:18px;height:18px;flex:0 0 auto;margin:2px 0 0;accent-color:#4ec5b6}
+.access-permission-options strong{display:block;color:#f1f7fc;font-size:.9rem}
+.access-permission-options small{display:block;margin-top:3px;color:#b3c6d8;font-size:.8rem;line-height:1.35}
+.access-actions .access-save{display:block;width:100%;margin:10px 0 0;padding:10px 12px;border:0;border-radius:11px;background:linear-gradient(100deg,#087e87,#116a79);font-size:.9rem;font-weight:750}
+.access-actions .access-save:hover{background:linear-gradient(100deg,#09949c,#167e8e)}
+.access-admin-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.access-admin-buttons .settings{margin:0}
+.access-current-permission,.access-permission-readonly{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:12px 0;padding:10px 12px;border:1px solid #304c63;border-radius:12px;background:#14283a}
+.access-current-permission>span,.access-permission-readonly>strong{color:#a9bfd2;font-size:.82rem}
+.access-current-permission>strong,.access-permission-readonly>span{padding:4px 9px;border-radius:999px;background:#174b4c;color:#a8f0db;font-size:.82rem}
+.access-current-permission>small{margin-left:auto;color:#9fb4c7;font-size:.78rem}
+.access-pending .access-state::before{background:#e1ad59}
+.access-pending .access-current-permission>strong{background:#55401d;color:#ffe0a0}
+.access-blocked,.access-deleted{opacity:.9}
+.access-inactive-group .access-person{margin-bottom:10px}
+@media(max-width:700px){.access-dashboard>section:not(.access-inactive-group){grid-template-columns:1fr}.access-page>.access-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.access-page{padding:0}.access-person{padding:14px}.access-person-head{align-items:flex-start;flex-direction:column}.access-current-permission>small{width:100%;margin-left:0}.access-permission-options{grid-template-columns:1fr}.access-toolbar{align-items:flex-start;flex-direction:column}}
+</style><link rel="stylesheet" href="./taller-ia.css"><script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><link rel="icon" type="image/jpeg" href="./assets/taller-logo.jpg?v=20261022"><link rel="apple-touch-icon" href="./assets/taller-logo.jpg"></head><body><header><div class="header-brand"><h1 class="app-brand"><img class="app-logo" src="./assets/taller-logo.jpg?v=20261022" width="88" height="66" alt="Logo de Taller 2.0"> <span>Taller 2.0</span></h1><p>Biblioteca de máquinas y documentación técnica </p></div><details id="accountMenu" class="account-menu" hidden><summary aria-label="Mi cuenta" title="Mi cuenta">👤</summary><div class="account-panel"><strong>Mi cuenta</strong><small id="accountEmail"></small><button id="accountLogout" type="button">↪ Cerrar sesión</button></div></details></header><main><div id="appUpdateNotice" class="app-update-notice" role="status" aria-live="polite" hidden><p id="appUpdateMessage">Hay una actualización disponible.</p><button id="applyAppUpdate" type="button">Actualizar ahora</button></div><div id="view"></div></main>
 <script type="module">
 import { openTallerIA } from './taller-ia.js';
 import { createLibraryServer } from './library-server.js?v=20261129b';
@@ -266,6 +310,18 @@ async function recordLibraryVisit(kind,id,name,path){
 }
 let accessUsers=new Map(),stopAccessRole=null;
 function accessDenied(role){return ['blocked','deleted'].includes(role?.status)}
+function userPermissions(user){
+  if(Array.isArray(user?.permissions))return [...new Set(user.permissions.filter(p=>p==='reader'||p==='editor'))];
+  if(user?.role==='editor')return ['reader','editor']; // Compatibilidad: el rol editor anterior también permitía lectura.
+  return user?.role==='reader'?['reader']:[];
+}
+function permissionLabel(permissions){
+  const selected=new Set(permissions||[]);
+  if(selected.has('reader')&&selected.has('editor'))return 'Lector + Editor';
+  if(selected.has('reader'))return 'Solo Lector';
+  if(selected.has('editor'))return 'Solo Editor';
+  return 'Sin permisos';
+}
 async function endRevokedAccess(user,status){
   if(auth.currentUser?.uid!==user.uid)return;
   clearPdfPreview();libraryServer.close();clearCommonNotifications();forgetAccessSession();
@@ -277,25 +333,46 @@ async function endRevokedAccess(user,status){
 async function changeUserAccess(uid,action){
   const user=accessUsers.get(uid);
   if(!activeUser||!isAdmin||!user||uid===activeUser.uid||user.role==='admin')return;
-  const status={approve:'active',grantEditor:'active',revokeEditor:'active',block:'blocked',unblock:'active',delete:'deleted'}[action];
+  const status={savePermissions:'active',block:'blocked',unblock:'active',delete:'deleted'}[action];
   if(!status)return;
   const label=user.displayName||user.email||'este usuario';
-  const prompt=action==='grantEditor'?'¿Permitir a '+label+' editar y guardar manuales cuando esté habilitado el servicio seguro de edición?':action==='revokeEditor'?'¿Quitar a '+label+' el permiso de edición y mantener la lectura?':action==='approve'?'¿Autorizar a '+label+' como lector de manuales (reader)?':action==='delete'?'¿Eliminar el acceso de '+label+' a Taller? No podrá entrar. Sus notas y el historial se conservan; no se elimina su cuenta de Google.':
-    action==='block'?'¿Bloquear el acceso de '+label+' a Taller y a los manuales?':'¿Desbloquear el acceso de '+label+' a Taller?';
-  if(!window.confirm(prompt))return;
+  let permissions=null;
+  if(action==='savePermissions'){
+    const card=[...view.querySelectorAll('[data-access-card]')].find(node=>node.dataset.accessCard===uid);
+    permissions=[...card.querySelectorAll('[data-permission]:checked')].map(input=>input.dataset.permission);
+    const summary=permissionLabel(permissions);
+    const confirmText=permissions.length
+      ?'Guardar para '+label+': '+summary+'?'
+      :'Quitar los permisos de biblioteca de '+label+'? La cuenta seguirá registrada, pero no podrá abrir manuales.';
+    if(!window.confirm(confirmText))return;
+  }else{
+    const prompt=action==='delete'?'¿Eliminar el acceso de '+label+' a Taller? No podrá entrar. Sus notas y el historial se conservan; no se elimina su cuenta de Google.':
+      action==='block'?'¿Bloquear el acceso de '+label+' a Taller y a los manuales?':'¿Desbloquear el acceso de '+label+' a Taller?';
+    if(!window.confirm(prompt))return;
+  }
   const currentAdmin=activeUser.uid;
   const statusEl=document.getElementById('accessActionStatus');
   const buttons=[...view.querySelectorAll('[data-user-action]')];buttons.forEach(button=>button.disabled=true);
   try{
-    // Re-read immediately so stale cards cannot overwrite a newly promoted administrator.
     const roleRef=doc(db,'roles',uid),existing=await getDoc(roleRef);
     const existingRole=existing.exists()?existing.data().role:'';
     if(existingRole==='admin')throw Error('Esta cuenta es administradora y está protegida.');
     if(activeUser?.uid!==currentAdmin||!isAdmin)return;
-    const role=action==='grantEditor'?'editor':action==='revokeEditor'||action==='approve'?'reader':['reader','editor'].includes(existingRole)?existingRole:'reader';
-    await setDoc(roleRef,{role,status,updatedAt:serverTimestamp(),updatedBy:currentAdmin},{merge:true});
-    const verified=await getDoc(roleRef);
-    if(!verified.exists()||verified.data().status!==status||verified.data().role!==role)throw Error('No se pudo verificar el permiso reader.');
+    const nextRole=action==='savePermissions'
+      ?(permissions.includes('editor')?'editor':permissions.includes('reader')?'reader':'pending')
+      :existingRole;
+    const update={status,updatedAt:serverTimestamp(),updatedBy:currentAdmin};
+    if(action==='savePermissions'){
+      update.role=nextRole;
+      update.permissions=permissions;
+      update.permissionUpdatedAt=serverTimestamp();
+      update.permissionUpdatedBy=currentAdmin;
+    }
+    await setDoc(roleRef,update,{merge:true});
+    const verified=await getDoc(roleRef),saved=verified.data()||{};
+    if(!verified.exists()||saved.status!==status||
+       (action==='savePermissions'&&(saved.role!==nextRole||JSON.stringify(userPermissions(saved))!==JSON.stringify(permissions))))
+      throw Error('No se pudo verificar la selección de permisos.');
     if(activeUser?.uid===currentAdmin&&isAdmin)await accessDashboard();
   }catch(error){
     if(statusEl?.isConnected)statusEl.textContent='No se pudo cambiar el acceso: '+(error.code||error.message);
@@ -304,7 +381,7 @@ async function changeUserAccess(uid,action){
 async function accessDashboard(){
   if(!activeUser||!isAdmin)return home();
   const currentAdmin=activeUser.uid;
-  view.innerHTML='<button class="back" onclick="home()">← Volver</button><h2>👥 Accesos</h2><p id="accessStatus">Cargando registros...</p>';
+  view.innerHTML='<section class="access-page"><button class="back" onclick="home()">← Volver</button><div class="access-hero"><span class="access-kicker">ADMINISTRACIÓN</span><h2>Accesos</h2><p>Elegí por persona si puede consultar la biblioteca, editar o tener ambos permisos. La selección queda registrada en su ficha.</p></div><p id="accessStatus" role="status">Cargando registros...</p></section>';
   try{
     const [snap,roleSnap]=await Promise.all([getDocs(collection(db,'accessStats')),getDocs(collection(db,'roles'))]);
     const roleMap=new Map(roleSnap.docs.map(d=>[d.id,d.data()]));
@@ -328,25 +405,27 @@ async function accessDashboard(){
     const renderCards=list=>list.map(u=>{
       const folders=u.items.filter(x=>x.kind==='folder').sort((a,b)=>(b.lastVisited?.toMillis?.()||0)-(a.lastVisited?.toMillis?.()||0));
       const files=u.items.filter(x=>x.kind==='file').sort((a,b)=>(b.lastVisited?.toMillis?.()||0)-(a.lastVisited?.toMillis?.()||0));
-      const formatItems=(items,emoji)=>items.map(x=>
-        '<div class="access-library-item"><strong>'+emoji+' '+esc(x.path||x.name||'Sin nombre')+'</strong>'+
-        '<small>🔁 Aperturas: '+(Number(x.visitCount)||0)+' · 🕒 Última: '+esc(dateOf(x.lastVisited))+'</small></div>'
-      ).join('')||'<p>No hay aperturas registradas.</p>';
-      const foldersCount=folders.reduce((n,x)=>n+(Number(x.visitCount)||0),0);
-      const filesCount=files.reduce((n,x)=>n+(Number(x.visitCount)||0),0);
       const protectedAccount=u.uid===currentAdmin||u.role==='admin';
-      const state=u.status==='deleted'?'Acceso eliminado':u.status==='blocked'?'Bloqueado':u.role==='editor'?'Editor autorizado':u.role==='reader'?'Lector autorizado':'Pendiente de autorización para manuales';
+      const permissions=userPermissions(u);
+      const summary=permissionLabel(permissions);
+      const state=u.status==='deleted'?'Acceso eliminado':u.status==='blocked'?'Bloqueado':u.role==='admin'?'Administrador':permissions.length?summary:'Sin permisos';
       const actions=protectedAccount?'<small>Cuenta administradora protegida</small>':
-        '<div class="access-actions">'+(u.role!=='reader'&&u.role!=='editor'&&!accessDenied(u)?'<button type="button" class="settings" data-user-action="approve" data-user="'+esc(u.uid)+'">✅ Autorizar manuales (reader)</button>':'')+(!accessDenied(u)&&['reader','editor'].includes(u.role)?'<button type="button" class="settings" data-user-action="'+(u.role==='editor'?'revokeEditor':'grantEditor')+'" data-user="'+esc(u.uid)+'">'+(u.role==='editor'?'☑ Puede editar · Quitar permiso':'☐ Puede editar · Autorizar')+'</button>':'')+'<button type="button" class="settings" data-user-action="'+(accessDenied(u)?'unblock':'block')+'" data-user="'+esc(u.uid)+'">'+(accessDenied(u)?'🔓 Desbloquear':'🔒 Bloquear')+'</button>'+
-        (u.status==='deleted'?'':'<button type="button" class="settings" data-user-action="delete" data-user="'+esc(u.uid)+'">🗑 Eliminar</button>')+'</div>';
-      return '<section class="access-person'+(u.status==='deleted'?' access-deleted':u.status==='blocked'?' access-blocked':'')+'"><div class="access-person-head"><strong>'+esc(u.displayName||'Nombre no disponible')+'</strong><span class="access-state">'+state+'</span></div>'+
-        '<small>'+esc(u.email||'')+'</small>'+actions+
+        '<div class="access-actions">'+
+        (!accessDenied(u)?'<fieldset class="access-permission-picker"><legend>Permisos de biblioteca</legend><div class="access-permission-options">'+
+        '<label><input type="checkbox" data-permission="reader" '+(permissions.includes('reader')?'checked':'')+'> <span><strong>Lector</strong><small>Puede consultar los manuales</small></span></label>'+
+        '<label><input type="checkbox" data-permission="editor" '+(permissions.includes('editor')?'checked':'')+'> <span><strong>Editor</strong><small>Permiso de edición</small></span></label>'+
+        '</div><button type="button" class="settings access-save" data-user-action="savePermissions" data-user="'+esc(u.uid)+'">Guardar permisos</button></fieldset>':'<div class="access-permission-readonly"><strong>Permisos asignados</strong><span>'+esc(summary)+'</span></div>')+
+        '<div class="access-admin-buttons"><button type="button" class="settings" data-user-action="'+(accessDenied(u)?'unblock':'block')+'" data-user="'+esc(u.uid)+'">'+(accessDenied(u)?'🔓 Desbloquear':'🔒 Bloquear')+'</button>'+
+        (u.status==='deleted'?'':'<button type="button" class="settings" data-user-action="delete" data-user="'+esc(u.uid)+'">🗑 Eliminar</button>')+'</div></div>';
+      return '<article class="access-person'+(u.status==='deleted'?' access-deleted':u.status==='blocked'?' access-blocked':!permissions.length?' access-pending':'')+'" data-access-card="'+esc(u.uid)+'"><div class="access-person-head"><div><strong>'+esc(u.displayName||'Nombre no disponible')+'</strong><small class="access-email">'+esc(u.email||'')+'</small></div><span class="access-state">'+esc(state)+'</span></div>'+
+        actions+
+        '<div class="access-current-permission"><span>Acceso guardado</span><strong>'+esc(summary)+'</strong><small>Última asignación: '+esc(dateOf(u.permissionUpdatedAt||u.updatedAt))+'</small></div>'+
         '<small class="access-meta">🔁 '+(Number(u.accessCount)||0)+' ingresos · 🕒 '+esc(dateOf(u.lastAccess))+'</small>'+
         (u.readError?'<small role="alert">No se pudo leer la actividad de biblioteca ('+esc(u.readError)+'). Revisá las reglas de Firebase.</small>':
-        '<details class="access-details"><summary>📁 '+foldersCount+' carpetas · 📄 '+filesCount+' documentos</summary>'+
-        '<h3>Carpetas abiertas</h3>'+formatItems(folders,'📁')+
-        '<h3>Documentos seleccionados</h3>'+formatItems(files,'📄')+'</details>')+
-        '</section>';
+        '<details class="access-details"><summary>📁 '+folders.reduce((n,x)=>n+(Number(x.visitCount)||0),0)+' carpetas · 📄 '+files.reduce((n,x)=>n+(Number(x.visitCount)||0),0)+' documentos</summary>'+
+        '<h3>Carpetas abiertas</h3>'+folders.map(x=>'<div class="access-library-item"><strong>📁 '+esc(x.path||x.name||'Sin nombre')+'</strong><small>🔁 Aperturas: '+(Number(x.visitCount)||0)+' · 🕒 Última: '+esc(dateOf(x.lastVisited))+'</small></div>').join('')||'<p>No hay aperturas registradas.</p>'+
+        '<h3>Documentos seleccionados</h3>'+files.map(x=>'<div class="access-library-item"><strong>📄 '+esc(x.path||x.name||'Sin nombre')+'</strong><small>🔁 Aperturas: '+(Number(x.visitCount)||0)+' · 🕒 Última: '+esc(dateOf(x.lastVisited))+'</small></div>').join('')||'<p>No hay aperturas registradas.</p>'+'</details>')+
+        '</article>';
     }).join('');
     const activeUsers=users.filter(u=>!accessDenied(u));
     const inactiveUsers=users.filter(u=>accessDenied(u));
@@ -354,14 +433,10 @@ async function accessDashboard(){
       (renderCards(activeUsers)||'<p>No hay usuarios activos registrados.</p>')+'</section>'+
       '<section class="access-inactive-group" aria-labelledby="inactiveUsersHeading"><h3 id="inactiveUsersHeading">Usuarios bloqueados o eliminados ('+inactiveUsers.length+')</h3>'+
       (renderCards(inactiveUsers)||'<p>No hay usuarios bloqueados ni eliminados.</p>')+'</section></div>';
-    view.innerHTML='<button class="back" onclick="home()">← Volver</button><h2>👥 Accesos</h2>'+
-      '<p>Actividad desde que se activó el registro. Se cuentan aperturas dentro de Taller 2.0; no permite conocer si alguien leyó por completo un documento ni las visitas directas a Google Drive.</p>'+
-      '<div class="access-sum"><span><strong>'+users.length+'</strong>Usuarios</span>'+
-      '<span><strong>'+totalEntries+'</strong>Ingresos</span><span><strong>'+totalFolders+'</strong>Carpetas</span>'+
-      '<span><strong>'+totalFiles+'</strong>Documentos</span></div>'+
-      '<button class="settings" onclick="accessDashboard()">⟳ Actualizar</button>'+
-
-      '<p id="accessActionStatus" role="status"></p>'+cards;
+    view.innerHTML='<section class="access-page"><button class="back" onclick="home()">← Volver</button><div class="access-hero"><span class="access-kicker">ADMINISTRACIÓN</span><h2>Accesos</h2>'+
+      '<p>Asigná lectura, edición o ambos permisos por separado. Cada cambio guardado queda indicado en la ficha de la persona.</p></div>'+
+      '<div class="access-sum"><span><strong>'+users.length+'</strong>Usuarios</span><span><strong>'+totalEntries+'</strong>Ingresos</span><span><strong>'+totalFolders+'</strong>Carpetas</span><span><strong>'+totalFiles+'</strong>Documentos</span></div>'+
+      '<div class="access-toolbar"><button class="settings" onclick="accessDashboard()">⟳ Actualizar</button><p id="accessActionStatus" role="status"></p></div>'+cards+'</section>';
     view.querySelectorAll('[data-user-action]').forEach(button=>button.onclick=()=>changeUserAccess(button.dataset.user,button.dataset.userAction));
   }catch(e){
     const el=document.getElementById('accessStatus');
