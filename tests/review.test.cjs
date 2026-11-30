@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('app-source.html','utf8');
 function configuration(raw,blocked=false){
  const start=html.indexOf('const KEY="taller20_config_v1";');
  const end=html.indexOf("const view=document.getElementById('view');",start);
@@ -34,7 +34,7 @@ test('Apps Script folder names cannot terminate embedded script',()=>{
 });
 test('all inline JavaScript and modules parse',()=>{
  const {spawnSync}=require('node:child_process');
- const paths=['index.html','progressive-pdf.js','apps-script/Biblioteca.html','prueba-conexion-biblioteca.html','apps-script/Code.gs','push-notifications.js','app-updates.js','firebase-messaging-sw.js','firebase-config.js','push-config.js','functions/index.js'];
+ const paths=['app-source.html','launcher.html','progressive-pdf.js','apps-script/Biblioteca.html','prueba-conexion-biblioteca.html','apps-script/Code.gs','push-notifications.js','app-updates.js','firebase-messaging-sw.js','firebase-config.js','push-config.js','functions/index.js'];
  for(const path of paths){const text=fs.readFileSync(path,'utf8');const codes=path.endsWith('.html')?[...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]):[text];for(let code of codes){code=code.replace(/<\?!=.*?\?>/g,'"test"');const result=spawnSync(process.execPath,['--input-type=module','--check'],{input:code,encoding:'utf8'});assert.equal(result.status,0,path+': '+result.stderr);}}
 });
 test('notes finish saving after leaving the screen without touching a missing status',async()=>{

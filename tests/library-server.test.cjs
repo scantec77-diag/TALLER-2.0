@@ -84,7 +84,7 @@ test('Drive search cannot expose files outside the library root',()=>{
  const result=ctx.consultarArchivos('session',{q:"fullText contains 'manual'"});assert.equal(result.files.length,1);assert.equal(result.files[0].name,'allowed.pdf');
 });
 test('standard-user reconnect never starts the shared Google-account popup',async()=>{
- const html=fs.readFileSync('index.html','utf8'),start=html.indexOf('async function authorizeDriveAccount(){'),end=html.indexOf('\nfunction bindConnectionButton',start);
+ const html=fs.readFileSync('app-source.html','utf8'),start=html.indexOf('async function authorizeDriveAccount(){'),end=html.indexOf('\nfunction bindConnectionButton',start);
  let connects=0,popups=0;
  const ctx={activeUser:{uid:'reader'},auth:{currentUser:{uid:'reader'}},useServerLibrary:()=>true,libraryServer:{connect:async()=>connects++},signInWithPopup(){popups++},reauthenticateWithPopup(){popups++}};
  vm.createContext(ctx);vm.runInContext(html.slice(start,end),ctx);await ctx.authorizeDriveAccount();assert.equal(connects,1);assert.equal(popups,0);

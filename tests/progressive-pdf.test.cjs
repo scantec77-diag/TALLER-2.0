@@ -49,7 +49,7 @@ function viewerContext(){
     document:{getElementById:id=>nodes.get(id),createElement:element},requestAnimationFrame:fn=>{events.push('paint');queueMicrotask(fn)},
     normalizeManualText:s=>s.toLowerCase(),setTimeout,URL,Blob,console};
   vm.createContext(context);
-  const source=fs.readFileSync('index.html','utf8');
+  const source=fs.readFileSync('app-source.html','utf8');
   vm.runInContext(source.slice(source.indexOf('async function openDriveFile('),source.indexOf('function settings(){')),context);
   return {context,nodes,events,intersect:()=>observeCallback([{isIntersecting:true}]),isObserved:()=>observed};
 }
