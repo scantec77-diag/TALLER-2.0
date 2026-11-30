@@ -121,7 +121,7 @@ test('damaged PDFs are reported while the next PDF is processed',async()=>{
  assert.equal(result.failures[0].fileName,'manual00001.pdf');
 });
 test('home exposes reconnection to standard signed-in users',()=>{
- const html=fs.readFileSync('index.html','utf8');
+ const html=fs.readFileSync('app-source.html','utf8');
  const start=html.indexOf('function home(){'),end=html.indexOf('async function manualContentSearch()',start);
  const ctx={activeUser:{uid:'reader'},isAdmin:false,driveListVersion:0,clearPdfPreview(){},view:{innerHTML:''},config:{machines:[]}};
  vm.createContext(ctx);vm.runInContext(html.slice(start,end),ctx);ctx.home();
