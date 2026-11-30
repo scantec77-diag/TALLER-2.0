@@ -113,6 +113,8 @@ jobs:
           mkdir -p updates
           cp launcher.html index.html
           touch .nojekyll
+          rm -rf releases
+          cp -R _site/releases releases
           cp _site/updates/stable.json updates/stable.json
           APP_DISPLAY_VERSION="$(tr -d '[:space:]' < APP_VERSION)"
           if ! jq -e --arg version "$APP_DISPLAY_VERSION" 'has($version)' RELEASE_HISTORY.json >/dev/null; then
@@ -121,7 +123,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html .nojekyll updates/stable.json RELEASE_HISTORY.json
+          git add index.html .nojekyll releases updates/stable.json RELEASE_HISTORY.json
           if git diff --cached --quiet; then
             echo "La rama ya contiene el canal estable actual."
             exit 0
