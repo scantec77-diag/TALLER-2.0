@@ -361,7 +361,7 @@ async function changeUserAccess(uid,action){
     const nextRole=action==='savePermissions'
       ?(permissions.includes('editor')?'editor':permissions.includes('reader')?'reader':'pending')
       :existingRole;
-    const update={status,updatedAt:serverTimestamp(),updatedBy:currentAdmin};
+    const update={role:nextRole,status,updatedAt:serverTimestamp(),updatedBy:currentAdmin};
     if(action==='savePermissions'){
       update.role=nextRole;
       update.permissions=permissions;
