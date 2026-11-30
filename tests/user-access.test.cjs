@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('app-source.html','utf8');
 function management({target='reader',role='reader',promoted=false}={}){
   const writes=[],state={};let reads=0,refreshes=0;
   const ctx={activeUser:{uid:'admin'},isAdmin:true,window:{confirm:()=>true},view:{querySelectorAll:()=>[]},
