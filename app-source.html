@@ -338,7 +338,7 @@ async function changeUserAccess(uid,action){
   const label=user.displayName||user.email||'este usuario';
   let permissions=null;
   if(action==='savePermissions'){
-    const card=view.querySelector('[data-access-card="'+CSS.escape(uid)+'"]');
+    const card=[...view.querySelectorAll('[data-access-card]')].find(node=>node.dataset.accessCard===uid);
     permissions=[...card.querySelectorAll('[data-permission]:checked')].map(input=>input.dataset.permission);
     const summary=permissionLabel(permissions);
     const confirmText=permissions.length
@@ -408,7 +408,7 @@ async function accessDashboard(){
       const protectedAccount=u.uid===currentAdmin||u.role==='admin';
       const permissions=userPermissions(u);
       const summary=permissionLabel(permissions);
-      const state=u.status==='deleted'?'Acceso eliminado':u.status==='blocked'?'Bloqueado':permissions.length?summary:'Sin permisos';
+      const state=u.status==='deleted'?'Acceso eliminado':u.status==='blocked'?'Bloqueado':u.role==='admin'?'Administrador':permissions.length?summary:'Sin permisos';
       const actions=protectedAccount?'<small>Cuenta administradora protegida</small>':
         '<div class="access-actions">'+
         (!accessDenied(u)?'<fieldset class="access-permission-picker"><legend>Permisos de biblioteca</legend><div class="access-permission-options">'+
