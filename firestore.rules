@@ -192,17 +192,57 @@ service cloud.firestore {
       // Revoked users can still observe their own status and sign out.
       allow get: if (authenticated() && request.auth.uid == uid) || accessAdmin();
       allow list: if accessAdmin();
+
+      function validPermissionSelection() {
+        return (!request.resource.data.keys().hasAny(['permissions'])
+            && request.resource.data.role in ['reader','editor'])
+          || (request.resource.data.keys().hasAny(['permissions'])
+            && request.resource.data.permissions is list
+            && (
+              request.resource.data.permissions.size() == 0
+                && request.resource.data.role == 'pending'
+              || request.resource.data.permissions.size() == 1
+                && request.resource.data.permissions[0] in ['reader','editor']
+                && request.resource.data.role == request.resource.data.permissions[0]
+              || request.resource.data.permissions.size() == 2
+                && request.resource.data.permissions.hasAll(['reader','editor'])
+                && request.resource.data.permissions[0] != request.resource.data.permissions[1]
+                && request.resource.data.role == 'editor'
+            ));
+      }
+      function validPermissionAudit() {
+        return !request.resource.data.keys().hasAny(['permissions'])
+          ? !request.resource.data.keys().hasAny(['permissionUpdatedAt','permissionUpdatedBy'])
+          : request.resource.data.permissionUpdatedAt is timestamp
+            && request.resource.data.permissionUpdatedBy is string
+            && (
+              request.method == 'create'
+              || !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['permissions','permissionUpdatedAt','permissionUpdatedBy'])
+              || request.resource.data.permissionUpdatedAt == request.time
+                && request.resource.data.permissionUpdatedBy == request.auth.uid
+            );
+      }
       function validManagement() {
         return accessAdmin() && request.auth.uid != uid
-          && request.resource.data.role in ['reader','editor']
+          && validPermissionSelection()
+          && validPermissionAudit()
           && request.resource.data.status in ['active','blocked','deleted']
           && request.resource.data.updatedAt == request.time
           && request.resource.data.updatedBy == request.auth.uid;
       }
       allow create: if validManagement()
-        && request.resource.data.keys().hasOnly(['role','status','updatedAt','updatedBy']);
+        && request.resource.data.keys().hasOnly([
+          'role','status','updatedAt','updatedBy','permissions',
+          'permissionUpdatedAt','permissionUpdatedBy'
+        ]);
       allow update: if validManagement() && resource.data.get('role', '') != 'admin'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','status','updatedAt','updatedBy']);
+        && (!resource.data.keys().hasAny(['permissions'])
+          || request.resource.data.keys().hasAny(['permissions']))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'role','status','updatedAt','updatedBy','permissions',
+          'permissionUpdatedAt','permissionUpdatedBy'
+        ]);
       allow delete: if false;
     }
   }
