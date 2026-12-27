@@ -1,5 +1,5 @@
 /* Taller 2.0: push notifications plus a versioned app shell for in-app updates. */
-const TALLER_BUILD_VERSION = 'main-6f8d376ae2851ef15802958c5763536ce9975b79';
+const TALLER_BUILD_VERSION = 'main-69b30cb6b2e8b62ed6183c812bbce6b16eed9fd7';
 const TALLER_CACHE_PREFIX = 'taller20-shell-';
 const TALLER_CACHE_NAME = TALLER_CACHE_PREFIX + TALLER_BUILD_VERSION;
 const TALLER_APP_SHELL = [
